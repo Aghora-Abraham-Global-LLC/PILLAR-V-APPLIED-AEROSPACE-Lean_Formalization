@@ -11,6 +11,17 @@ namespace PillarVPocklington
 def IsPrime (n : Nat) : Prop :=
   2 ≤ n ∧ ∀ d : Nat, d ∣ n → d = 1 ∨ d = n
 
+private theorem mul_mod_zero_l (m n : Nat) : (m * n) % m = 0 :=
+  Nat.mod_eq_zero_of_dvd ⟨n, rfl⟩
+
+private theorem dvd_mul_l (d a b : Nat) (h : d ∣ a) : d ∣ a * b := by
+  rcases h with ⟨k, rfl⟩
+  exact ⟨k * b, Nat.mul_assoc d k b⟩
+
+private theorem dvd_mul_r (d a b : Nat) (h : d ∣ b) : d ∣ a * b := by
+  rcases h with ⟨k, rfl⟩
+  exact ⟨a * k, Nat.mul_left_comm a d k⟩
+
 private theorem dvd_sub_of_eq (d x y z : Nat) (hx : d ∣ x) (hy : d ∣ y) (h : x = y + z) :
     d ∣ z := by
   rcases hx with ⟨a, ha⟩
@@ -23,16 +34,21 @@ private theorem dvd_sub_of_eq (d x y z : Nat) (hx : d ∣ x) (hy : d ∣ y) (h :
       · have hlt : d * a < d * b := Nat.mul_lt_mul_of_pos_left (by omega : a < b) hpos
         omega
   refine ⟨a - b, ?_⟩
-  have : d * a = d * b + d * (a - b) := by
+  have hsplit : d * a = d * b + d * (a - b) := by
     rw [← Nat.mul_add, Nat.add_sub_of_le hab]
-  omega
+  rw [ha, hb, hsplit] at h
+  exact Nat.add_left_cancel h.symm
 
 private theorem mod_mod_of_dvd (d n x : Nat) (h : d ∣ n) : (x % n) % d = x % d := by
   rcases h with ⟨k, rfl⟩
   have hx := Nat.div_add_mod x (d * k)
   have h1 : x = d * (k * (x / (d * k))) + x % (d * k) := by
     rw [← Nat.mul_assoc]; exact hx.symm
-  rw [h1, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod]
+  calc (x % (d * k)) % d
+      = (0 + (x % (d * k)) % d) % d := by rw [Nat.zero_add, Nat.mod_mod]
+    _ = ((d * (k * (x / (d * k)))) % d + (x % (d * k)) % d) % d := by rw [mul_mod_zero_l]
+    _ = (d * (k * (x / (d * k))) + x % (d * k)) % d := by rw [← Nat.add_mod]
+    _ = x % d := by rw [← h1]
 
 private theorem mod_eq_one_dvd_pred (d x : Nat) (h : x % d = 1) : d ∣ x - 1 := by
   refine ⟨x / d, ?_⟩
@@ -42,8 +58,8 @@ private theorem mod_eq_one_dvd_pred (d x : Nat) (h : x % d = 1) : d ∣ x - 1 :=
 private theorem not_dvd_of_bezout (d x n u v : Nat) (hd : 2 ≤ d) (hdn : d ∣ n)
     (hbez : u * x = v * n + 1) : ¬ (d ∣ x) := by
   intro hdx
-  have h1 : d ∣ u * x := Nat.dvd_mul_of_dvd_right hdx u
-  have h2 : d ∣ v * n := Nat.dvd_mul_of_dvd_right hdn v
+  have h1 : d ∣ u * x := dvd_mul_r d u x hdx
+  have h2 : d ∣ v * n := dvd_mul_r d v n hdn
   have h3 : d ∣ 1 := dvd_sub_of_eq d (u * x) (v * n) 1 h1 h2 hbez
   have := Nat.eq_one_of_dvd_one h3
   omega
@@ -57,29 +73,31 @@ private theorem bezoutAux : ∀ (fuel a b : Nat), b < fuel →
   | fuel + 1, a, b, h => by
     by_cases hb : b = 0
     · subst hb
-      exact ⟨a, 1, 0, Nat.dvd_refl a, ⟨0, rfl⟩, Or.inl (by simp only [Nat.one_mul, Nat.zero_mul, Nat.add_zero])⟩
+      exact ⟨a, 1, 0, Nat.dvd_refl a, ⟨0, rfl⟩,
+        Or.inl (by simp only [Nat.one_mul, Nat.zero_mul, Nat.zero_add])⟩
     · have hlt : a % b < b := Nat.mod_lt a (by omega)
       rcases bezoutAux fuel b (a % b) (by omega) with ⟨g, u, v, hgb, hgm, heq⟩
       have hdiv := Nat.div_add_mod a b
       have hga : g ∣ a := by
         rw [← hdiv]
-        exact Nat.dvd_add (Nat.dvd_mul_of_dvd_left hgb _) hgm
+        exact Nat.dvd_add (dvd_mul_l g b _ hgb) hgm
       refine ⟨g, v, u + v * (a / b), hga, hgb, ?_⟩
       have hmul : v * a = v * (a / b) * b + v * (a % b) := by
         calc v * a = v * (b * (a / b) + a % b) := by rw [hdiv]
-        _ = v * (b * (a / b)) + v * (a % b) := Nat.mul_add v _ _
-        _ = v * (a / b) * b + v * (a % b) := by rw [Nat.mul_assoc, Nat.mul_comm b (a / b), ← Nat.mul_assoc]
+          _ = v * (b * (a / b)) + v * (a % b) := Nat.mul_add v _ _
+          _ = v * (a / b) * b + v * (a % b) := by
+            rw [Nat.mul_assoc, Nat.mul_comm b (a / b), ← Nat.mul_assoc]
       rcases heq with h1 | h2
       · right
         calc (u + v * (a / b)) * b = u * b + v * (a / b) * b := Nat.add_mul _ _ _
-        _ = v * (a % b) + g + v * (a / b) * b := by rw [h1]
-        _ = v * (a / b) * b + v * (a % b) + g := by omega
-        _ = v * a + g := by rw [hmul]
+          _ = v * (a % b) + g + v * (a / b) * b := by rw [h1]
+          _ = v * (a / b) * b + v * (a % b) + g := by omega
+          _ = v * a + g := by rw [hmul]
       · left
         calc v * a = v * (a / b) * b + v * (a % b) := hmul
-        _ = v * (a / b) * b + (u * b + g) := by rw [h2]
-        _ = u * b + v * (a / b) * b + g := by omega
-        _ = (u + v * (a / b)) * b + g := by rw [← Nat.add_mul]
+          _ = v * (a / b) * b + (u * b + g) := by rw [h2]
+          _ = u * b + v * (a / b) * b + g := by omega
+          _ = (u + v * (a / b)) * b + g := by rw [← Nat.add_mul]
 
 private theorem prime_coprime_of_not_dvd (p k : Nat) (hp : IsPrime p) (hnd : ¬ (p ∣ k)) :
     ∃ u v : Nat, u * p = v * k + 1 ∨ v * k = u * p + 1 := by
@@ -94,18 +112,18 @@ private theorem dvd_mul_of_bezout (a b c : Nat)
   rcases h with ⟨u, v, h1 | h2⟩
   · have hm : u * a * c = v * (b * c) + c := by
       calc u * a * c = (v * b + 1) * c := by rw [h1]
-      _ = v * b * c + c := by rw [Nat.add_mul, Nat.one_mul]
-      _ = v * (b * c) + c := by rw [Nat.mul_assoc]
+        _ = v * b * c + c := by rw [Nat.add_mul, Nat.one_mul]
+        _ = v * (b * c) + c := by rw [Nat.mul_assoc]
     exact dvd_sub_of_eq a (u * a * c) (v * (b * c)) c
-      (Nat.dvd_mul_of_dvd_left (Nat.dvd_mul_left a u) c)
-      (Nat.dvd_mul_of_dvd_right hbc v) hm
+      (dvd_mul_l a (u * a) c (Nat.dvd_mul_left a u))
+      (dvd_mul_r a v (b * c) hbc) hm
   · have hm : v * (b * c) = u * a * c + c := by
       calc v * (b * c) = v * b * c := by rw [Nat.mul_assoc]
-      _ = (u * a + 1) * c := by rw [h2]
-      _ = u * a * c + c := by rw [Nat.add_mul, Nat.one_mul]
+        _ = (u * a + 1) * c := by rw [h2]
+        _ = u * a * c + c := by rw [Nat.add_mul, Nat.one_mul]
     exact dvd_sub_of_eq a (v * (b * c)) (u * a * c) c
-      (Nat.dvd_mul_of_dvd_right hbc v)
-      (Nat.dvd_mul_of_dvd_left (Nat.dvd_mul_left a u) c) hm
+      (dvd_mul_r a v (b * c) hbc)
+      (dvd_mul_l a (u * a) c (Nat.dvd_mul_left a u)) hm
 
 private theorem prime_dvd_mul (p a b : Nat) (hp : IsPrime p) (h : p ∣ a * b) :
     p ∣ a ∨ p ∣ b := by
@@ -123,7 +141,7 @@ private theorem coprime_primes_dvd_mul (q1 q2 m : Nat)
     · exact hne heq
   rcases h2 with ⟨c, rfl⟩
   rcases dvd_mul_of_bezout q1 q2 c (prime_coprime_of_not_dvd q1 q2 hq1 hnd) h1 with ⟨k, rfl⟩
-  exact ⟨k, by rw [Nat.mul_assoc, Nat.mul_comm q2 q1, ← Nat.mul_assoc]⟩
+  exact ⟨k, Nat.mul_left_comm q2 q1 k⟩
 
 -- ---------------------------------------------------------------------------
 -- Constructive primality test & smallest prime divisor
@@ -143,12 +161,12 @@ private theorem smallestDivFrom_le_sq (n : Nat) :
   | fuel + 1, k, hk => by
     unfold smallestDivFrom
     by_cases hgt : k * k > n
-    · rw [if_pos hgt]; exact Or.inl rfl
-    · rw [if_neg hgt]
+    · rw [ite_eq_left hgt]; exact Or.inl rfl
+    · rw [ite_eq_right hgt]
       by_cases hmod : n % k = 0
-      · rw [if_pos hmod]
+      · rw [ite_eq_left hmod]
         exact Or.inr ⟨Nat.dvd_of_mod_eq_zero hmod, hk, by omega, fun e he hlt => by omega⟩
-      · rw [if_neg hmod]
+      · rw [ite_eq_right hmod]
         rcases smallestDivFrom_le_sq n fuel (k + 1) (by omega) with heq | ⟨hd, hd2, hsq, hmin⟩
         · exact Or.inl heq
         · refine Or.inr ⟨hd, hd2, hsq, ?_⟩
@@ -173,7 +191,7 @@ private theorem no_small_dvd_isPrime (n : Nat) (hn : 2 ≤ n)
           by_cases hk0 : k = 0
           · subst hk0; simp only [Nat.mul_zero] at hn; omega
           · by_cases hk1 : k = 1
-            · subst hk1; simp only [Nat.mul_one] at hdn; exact hdn rfl
+            · subst hk1; simp only [Nat.mul_one] at hdn; contradiction
             · omega
         by_cases hsq : d * d ≤ d * k
         · exact h d (by omega) hsq ⟨k, rfl⟩
@@ -186,14 +204,11 @@ private theorem no_small_dvd_isPrime (n : Nat) (hn : 2 ≤ n)
 
 private theorem prime_or_small_prime_factor (n : Nat) (hn : 2 ≤ n) :
     IsPrime n ∨ ∃ d : Nat, IsPrime d ∧ d ∣ n ∧ d * d ≤ n := by
-  -- Use fuel = n so k only reaches at most sqrt(n) + 1 <= n
   have hspec := smallestDivFrom_le_sq n n 2 (Nat.le_refl 2)
   rcases hspec with heq | ⟨hd, hd2, hsq, hmin⟩
   · left
-    -- prove no divisor d with 2 <= d and d*d <= n exists
     refine no_small_dvd_isPrime n hn ?_
     intro d hd2 hsq hdn
-    -- induction on smallestDivFrom returning n when k*k > n
     have aux : ∀ (fuel k : Nat), 2 ≤ k → d ≥ k →
         k + fuel > d → smallestDivFrom n k fuel = n → False := by
       intro fuel
@@ -204,19 +219,19 @@ private theorem prime_or_small_prime_factor (n : Nat) (hn : 2 ≤ n) :
         unfold smallestDivFrom at hs
         by_cases hgt : k * k > n
         · have : k * k ≤ d * d := Nat.mul_le_mul hdk hdk; omega
-        · rw [if_neg hgt] at hs
+        · rw [ite_eq_right hgt] at hs
           by_cases hm : n % k = 0
-          · rw [if_pos hm] at hs
+          · rw [ite_eq_left hm] at hs
             have hlt_k : k < k * k := by
               calc k = k * 1 := (Nat.mul_one k).symm
                 _ < k * k := Nat.mul_lt_mul_of_pos_left (by omega : 1 < k) (by omega : 0 < k)
             omega
-          · rw [if_neg hm] at hs
+          · rw [ite_eq_right hm] at hs
             by_cases hdk_eq : d = k
             · subst hdk_eq; exact hm (Nat.mod_eq_zero_of_dvd hdn)
             · exact ih (k + 1) (by omega) (by omega) (by omega) hs
     have hd_le_n : d ≤ n := Nat.le_of_dvd (by omega) hdn
-    exact aux n 2 hd2 (by omega) heq
+    exact aux n 2 (Nat.le_refl 2) hd2 (by omega) heq
   · right
     refine ⟨smallestDivFrom n 2 n, no_small_dvd_isPrime _ hd2 ?_, hd, hsq⟩
     intro e he2 hesq hed
@@ -227,11 +242,10 @@ private theorem prime_or_small_prime_factor (n : Nat) (hn : 2 ≤ n) :
         have : smallestDivFrom n 2 n * 2 ≤ e * e := by
           calc smallestDivFrom n 2 n * 2 ≤ smallestDivFrom n 2 n * smallestDivFrom n 2 n :=
                 Nat.mul_le_mul_left _ hd2
-          _ ≤ e * e := Nat.mul_le_mul hle hle
+            _ ≤ e * e := Nat.mul_le_mul hle hle
         omega
     exact hmin e he2 he_lt (Nat.dvd_trans hed hd)
 
--- Fast base-prime checker via trial division
 private def hasDivFrom (n k : Nat) : Nat → Bool
   | 0 => false
   | fuel + 1 =>
@@ -247,10 +261,10 @@ private theorem hasDivFrom_false_no_dvd (n : Nat) :
     unfold hasDivFrom at hf
     by_cases hgt : k * k > n
     · have : k * k ≤ d * d := Nat.mul_le_mul hkd hkd; omega
-    · rw [if_neg hgt] at hf
+    · rw [ite_eq_right hgt] at hf
       by_cases hm : n % k = 0
-      · rw [if_pos hm] at hf; cases hf
-      · rw [if_neg hm] at hf
+      · rw [ite_eq_left hm] at hf; cases hf
+      · rw [ite_eq_right hm] at hf
         by_cases hdk : d = k
         · subst hdk; exact hm (Nat.mod_eq_zero_of_dvd hdn)
         · exact hasDivFrom_false_no_dvd n fuel (k + 1) (by omega) hf d (by omega) hsq (by omega) hdn
@@ -270,38 +284,32 @@ private def binom : Nat → Nat → Nat
   | 0, _ + 1 => 0
   | n + 1, k + 1 => binom n k + binom n (k + 1)
 
-private theorem binom_self : ∀ n : Nat, binom n n = 1
-  | 0 => rfl
-  | n + 1 => by
-    have hz : ∀ m k : Nat, m < k → binom m k = 0 := by
-      intro m
-      induction m with
-      | zero => intro k hk; cases k with | zero => omega | succ _ => rfl
-      | succ m ih =>
-        intro k hk
-        cases k with
-        | zero => omega
-        | succ k =>
-          simp only [binom]
-          rw [ih k (by omega), ih (k + 1) (by omega)]
-    simp only [binom, binom_self n, hz n (n + 1) (by omega), Nat.add_zero]
+private theorem binom_zero_right (n : Nat) : binom n 0 = 1 := rfl
 
 private theorem binom_eq_zero_of_lt : ∀ n k : Nat, n < k → binom n k = 0
   | 0, _ + 1, _ => rfl
   | n + 1, k + 1, h => by
     simp only [binom, binom_eq_zero_of_lt n k (by omega), binom_eq_zero_of_lt n (k + 1) (by omega)]
 
+private theorem binom_self : ∀ n : Nat, binom n n = 1
+  | 0 => rfl
+  | n + 1 => by
+    simp only [binom, binom_self n, binom_eq_zero_of_lt n (n + 1) (by omega), Nat.add_zero]
+
 private theorem binom_one_right : ∀ n : Nat, binom n 1 = n
   | 0 => rfl
-  | n + 1 => by simp only [binom, binom_one_right n]; omega
+  | n + 1 => by
+    change binom n 0 + binom n 1 = n + 1
+    rw [binom_zero_right, binom_one_right n]
+    omega
 
 private theorem mul_binom_succ : ∀ n k : Nat,
     (k + 1) * binom (n + 1) (k + 1) = (n + 1) * binom n k
   | 0, 0 => rfl
-  | 0, _ + 1 => by simp only [binom, Nat.mul_zero]
+  | 0, _ + 1 => by simp only [binom, Nat.add_zero, Nat.mul_zero]
   | n + 1, 0 => by
-    simp only [binom, binom_one_right (n + 1), Nat.one_mul, Nat.mul_one]
-    omega
+    change 1 * binom (n + 2) 1 = (n + 2) * binom (n + 1) 0
+    rw [Nat.one_mul, binom_one_right (n + 2), binom_zero_right (n + 1), Nat.mul_one]
   | n + 1, k + 1 => by
     have h1 := mul_binom_succ n k
     have h2 := mul_binom_succ n (k + 1)
@@ -309,13 +317,14 @@ private theorem mul_binom_succ : ∀ n k : Nat,
         = (k + 2) * (binom (n + 1) (k + 1) + binom (n + 1) (k + 2)) := rfl
       _ = (k + 2) * binom (n + 1) (k + 1) + (k + 2) * binom (n + 1) (k + 2) := Nat.mul_add _ _ _
       _ = ((k + 1) * binom (n + 1) (k + 1) + binom (n + 1) (k + 1)) + (n + 1) * binom n (k + 1) := by
-          rw [h2, Nat.add_mul, Nat.one_mul]
+          rw [h2, show k + 2 = (k + 1) + 1 by rfl, Nat.add_mul, Nat.one_mul]
       _ = ((n + 1) * binom n k + binom (n + 1) (k + 1)) + (n + 1) * binom n (k + 1) := by
           rw [h1]
       _ = (n + 1) * (binom n k + binom n (k + 1)) + binom (n + 1) (k + 1) := by
           rw [Nat.mul_add]; omega
       _ = (n + 1) * binom (n + 1) (k + 1) + binom (n + 1) (k + 1) := rfl
-      _ = (n + 2) * binom (n + 1) (k + 1) := by rw [Nat.add_mul, Nat.one_mul]
+      _ = (n + 2) * binom (n + 1) (k + 1) := by
+          rw [show n + 2 = (n + 1) + 1 by rfl, Nat.add_mul, Nat.one_mul]
 
 private theorem prime_dvd_binom (p k : Nat) (hp : IsPrime p) (hk0 : 0 < k) (hkp : k < p) :
     p ∣ binom p k := by
@@ -342,7 +351,7 @@ private theorem sumBinom_succ_exp (a n : Nat) : ∀ k : Nat,
     rw [ih]
     cases k with
     | zero =>
-      simp only [sumBinom, Nat.pow_zero, Nat.mul_one, Nat.one_mul, Nat.add_mul]
+      simp only [sumBinom, binom_zero_right, Nat.pow_zero, Nat.mul_one, Nat.one_mul]
       omega
     | succ j =>
       simp only [sumBinom]
@@ -359,7 +368,9 @@ private theorem binomial_thm (a : Nat) : ∀ n : Nat, (a + 1) ^ n = sumBinom a n
     have hstep := sumBinom_succ_exp a n (n + 1)
     have htop : sumBinom a n (n + 1) = sumBinom a n n := by
       simp only [sumBinom, binom_eq_zero_of_lt n (n + 1) (by omega), Nat.zero_mul, Nat.add_zero]
-    rw [hstep, htop, ← ih, Nat.pow_succ, Nat.mul_add, Nat.mul_one, Nat.add_comm]
+    rw [hstep, htop]
+    dsimp only
+    rw [← ih, Nat.pow_succ, Nat.mul_add, Nat.mul_one, Nat.mul_comm ((a + 1) ^ n) a]
 
 private theorem sumBinom_mod_prime (a p : Nat) (hp : IsPrime p) :
     ∀ k : Nat, k < p → sumBinom a p k % p = 1 % p
@@ -368,33 +379,29 @@ private theorem sumBinom_mod_prime (a p : Nat) (hp : IsPrime p) :
     have ih := sumBinom_mod_prime a p hp k (by omega)
     have hdiv : p ∣ binom p (k + 1) := prime_dvd_binom p (k + 1) hp (by omega) hlt
     have hm : (binom p (k + 1) * a ^ (k + 1)) % p = 0 :=
-      Nat.mod_eq_zero_of_dvd (Nat.dvd_mul_of_dvd_left hdiv _)
+      Nat.mod_eq_zero_of_dvd (dvd_mul_l p (binom p (k + 1)) _ hdiv)
     simp only [sumBinom]
     rw [Nat.add_mod, ih, hm, Nat.add_zero, Nat.mod_mod]
 
 private theorem flt_pow (p : Nat) (hp : IsPrime p) : ∀ a : Nat, a ^ p % p = a % p
   | 0 => by
-    have hp0 : p ≠ 0 := by have := hp.1; omega
-    simp only [Nat.zero_pow (by omega : 0 < p)]
+    have hp0 : 0 < p := by have := hp.1; omega
+    simp only [Nat.zero_pow hp0]
   | a + 1 => by
     have ih := flt_pow p hp a
-    have hp1 : p = (p - 1) + 1 := by have := hp.1; omega
-    have hbin := binomial_thm a p
     have hlast : ∀ n : Nat, 1 ≤ n → sumBinom a n n = sumBinom a n (n - 1) + a ^ n := by
       intro n hn1
       cases n with
       | zero => omega
       | succ m => simp only [sumBinom, binom_self, Nat.one_mul, Nat.add_sub_cancel]
-    have hsb : sumBinom a p p = sumBinom a p (p - 1) + a ^ p := hlast p (by have := hp.1; omega)
+    have hbin := binomial_thm a p
+    have hsb := hlast p (by have := hp.1; omega)
     rw [hbin, hsb, Nat.add_mod, sumBinom_mod_prime a p hp (p - 1) (by have := hp.1; omega),
-        ih, Nat.mod_mod, ← Nat.add_mod, Nat.add_comm 1 a]
+        ih, ← Nat.add_mod, Nat.add_comm 1 a]
 
 private theorem one_le_pow_local (a : Nat) (ha : 1 ≤ a) : ∀ n : Nat, 1 ≤ a ^ n
   | 0 => Nat.le_refl 1
-  | n + 1 => by
-    have ih := one_le_pow_local a ha n
-    calc 1 = 1 * 1 := rfl
-      _ ≤ a ^ n * a := Nat.mul_le_mul ih ha
+  | n + 1 => Nat.mul_le_mul (one_le_pow_local a ha n) ha
 
 private theorem flt_pred (p a : Nat) (hp : IsPrime p) (hnd : ¬ (p ∣ a)) :
     a ^ (p - 1) % p = 1 := by
@@ -408,7 +415,8 @@ private theorem flt_pred (p a : Nat) (hp : IsPrime p) (hnd : ¬ (p ∣ a)) :
     rwa [show p - 1 + 1 = p by omega] at h
   have hle : 1 ≤ a ^ (p - 1) := one_le_pow_local a ha1 (p - 1)
   have heq : a * a ^ (p - 1) = a + a * (a ^ (p - 1) - 1) := by
-    have : a * a ^ (p - 1) = a * (1 + (a ^ (p - 1) - 1)) := by rw [show 1 + (a ^ (p - 1) - 1) = a ^ (p - 1) by omega]
+    have : a * a ^ (p - 1) = a * (1 + (a ^ (p - 1) - 1)) := by
+      rw [show 1 + (a ^ (p - 1) - 1) = a ^ (p - 1) by omega]
     rw [this, Nat.mul_add, Nat.mul_one]
   have hflt : a ^ p % p = a % p := flt_pow p hp a
   rw [hpow, heq] at hflt
@@ -430,10 +438,10 @@ private theorem flt_pred (p a : Nat) (hp : IsPrime p) (hnd : ¬ (p ∣ a)) :
   · exact False.elim (hnd hda)
   · rcases hdp with ⟨k, hk⟩
     have : a ^ (p - 1) = p * k + 1 := by omega
-    rw [this, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
+    rw [this, Nat.add_mod, mul_mod_zero_l, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
 
 -- ---------------------------------------------------------------------------
--- Certified fast modular exponentiation (128-bit fuel, instant kernel rfl)
+-- Chunked binary modular exponentiation (<= 16 recursion depth, zero maxRecDepth)
 -- ---------------------------------------------------------------------------
 private theorem pow_mod_base (b m : Nat) : ∀ e : Nat, (b % m) ^ e % m = b ^ e % m
   | 0 => rfl
@@ -441,58 +449,45 @@ private theorem pow_mod_base (b m : Nat) : ∀ e : Nat, (b % m) ^ e % m = b ^ e 
     have ih := pow_mod_base b m e
     rw [Nat.pow_succ, Nat.pow_succ, Nat.mul_mod, ih, Nat.mod_mod, ← Nat.mul_mod]
 
-private def powModAux (fuel base exp m acc : Nat) : Nat :=
+private def pmStep (fuel b e m a : Nat) : Nat × Nat × Nat :=
   match fuel with
-  | 0 => acc
-  | fuel' + 1 =>
-    if exp = 0 then acc
+  | 0 => (b, e, a)
+  | f + 1 =>
+    if e = 0 then (b, 0, a)
     else
-      let acc' := if exp % 2 = 1 then (acc * base) % m else acc
-      powModAux fuel' ((base * base) % m) (exp / 2) m acc'
+      let a' := if e % 2 = 1 then (a * b) % m else a
+      pmStep f ((b * b) % m) (e / 2) m a'
 
-private def powMod (base exp m : Nat) : Nat :=
-  powModAux 128 (base % m) exp m (1 % m)
-
-private theorem powModAux_eq : ∀ (fuel base exp m acc : Nat),
-    exp < 2 ^ fuel → 0 < m → acc < m →
-    powModAux fuel base exp m acc = (acc * base ^ exp) % m
-  | 0, _, exp, _, acc, h, _, hacc => by
-    have : exp = 0 := by simp only [Nat.pow_zero] at h; omega
-    subst this
-    simp only [powModAux, Nat.pow_zero, Nat.mul_one, Nat.mod_eq_of_lt hacc]
-  | fuel + 1, base, exp, m, acc, h, hm, hacc => by
-    unfold powModAux
-    by_cases h0 : exp = 0
-    · subst h0
-      simp only [Nat.pow_zero, Nat.mul_one, Nat.mod_eq_of_lt hacc]
-    · rw [if_neg h0]
-      have hdiv_lt : exp / 2 < 2 ^ fuel := by
-        rw [Nat.pow_succ] at h; omega
-      have hsq : (base * base) ^ (exp / 2) = base ^ (2 * (exp / 2)) := by
+private theorem pmStep_inv : ∀ (fuel b e m a : Nat), 0 < m → a < m →
+    let res := pmStep fuel b e m a
+    res.2.2 < m ∧ (res.2.2 * res.1 ^ res.2.1) % m = (a * b ^ e) % m
+  | 0, _, _, _, _, _, ha => ⟨ha, rfl⟩
+  | f + 1, b, e, m, a, hm, ha => by
+    unfold pmStep
+    by_cases h0 : e = 0
+    · subst h0; simp only [ite_true]; exact ⟨ha, rfl⟩
+    · rw [ite_eq_right h0]
+      have hsq : (b * b) ^ (e / 2) = b ^ (2 * (e / 2)) := by
         rw [← Nat.pow_two, ← Nat.pow_mul]
-      by_cases hodd : exp % 2 = 1
-      · rw [if_pos hodd]
-        have hacc' : (acc * base) % m < m := Nat.mod_lt _ hm
-        rw [powModAux_eq fuel ((base * base) % m) (exp / 2) m ((acc * base) % m) hdiv_lt hm hacc']
-        rw [Nat.mul_mod, pow_mod_base (base * base) m (exp / 2), hsq, Nat.mod_mod, ← Nat.mul_mod]
+      by_cases hodd : e % 2 = 1
+      · rw [ite_eq_left hodd]
+        have hacc' : (a * b) % m < m := Nat.mod_lt _ hm
+        rcases pmStep_inv f ((b * b) % m) (e / 2) m ((a * b) % m) hm hacc' with ⟨hlt, heq⟩
+        refine ⟨hlt, ?_⟩
+        rw [heq, Nat.mul_mod, Nat.mod_mod, pow_mod_base (b * b) m (e / 2), hsq, ← Nat.mul_mod]
         congr 1
-        have he : exp = 1 + 2 * (exp / 2) := by omega
-        calc acc * base * base ^ (2 * (exp / 2))
-            = acc * (base ^ 1 * base ^ (2 * (exp / 2))) := by rw [Nat.pow_one, Nat.mul_assoc]
-          _ = acc * base ^ (1 + 2 * (exp / 2)) := by rw [← Nat.pow_add]
-          _ = acc * base ^ exp := by rw [← he]
-      · rw [if_neg hodd]
-        rw [powModAux_eq fuel ((base * base) % m) (exp / 2) m acc hdiv_lt hm hacc]
-        rw [Nat.mul_mod, pow_mod_base (base * base) m (exp / 2), hsq, Nat.mod_mod, ← Nat.mul_mod]
+        have he : e = 1 + 2 * (e / 2) := by omega
+        calc a * b * b ^ (2 * (e / 2))
+            = a * (b ^ 1 * b ^ (2 * (e / 2))) := by rw [Nat.pow_one, Nat.mul_assoc]
+          _ = a * b ^ (1 + 2 * (e / 2)) := by rw [← Nat.pow_add]
+          _ = a * b ^ e := by rw [← he]
+      · rw [ite_eq_right hodd]
+        rcases pmStep_inv f ((b * b) % m) (e / 2) m a hm ha with ⟨hlt, heq⟩
+        refine ⟨hlt, ?_⟩
+        rw [heq, Nat.mul_mod, pow_mod_base (b * b) m (e / 2), hsq, ← Nat.mul_mod]
         congr 1
-        have he : exp = 2 * (exp / 2) := by omega
+        have he : e = 2 * (e / 2) := by omega
         rw [he]
-
-private theorem powMod_eq_pow_mod (base exp m : Nat) (h : exp < 2 ^ 128) (hm : 0 < m) :
-    powMod base exp m = base ^ exp % m := by
-  unfold powMod
-  rw [powModAux_eq 128 (base % m) exp m (1 % m) h hm (Nat.mod_lt 1 hm)]
-  rw [Nat.mul_mod, Nat.mod_mod, pow_mod_base base m exp, ← Nat.mul_mod, Nat.one_mul]
 
 private theorem pow_mul_mod_one (a k s d : Nat) (h : a ^ k % d = 1) (hd : 2 ≤ d) :
     a ^ (k * s) % d = 1 := by
@@ -513,34 +508,33 @@ private theorem pow_gcd_aux : ∀ (fuel m k a d : Nat), k < fuel → 2 ≤ d →
       have hq1 : a ^ (k * (m / k)) % d = 1 := pow_mul_mod_one a k (m / k) d hk hd
       have hrm : a ^ (m % k) % d = 1 := by
         have hstep : a ^ m % d = (a ^ (k * (m / k)) % d * (a ^ (m % k) % d)) % d := by
-          rw [← hdiv, Nat.pow_add, Nat.mul_mod]
+          rw [← Nat.mul_mod, ← Nat.pow_add, hdiv]
         rw [hm, hq1, Nat.one_mul, Nat.mod_mod] at hstep
         exact hstep.symm
       rcases pow_gcd_aux fuel k (m % k) a d (by omega) hd hk hrm with ⟨g, hgk, hgm, hpg⟩
       refine ⟨g, ?_, hgk, hpg⟩
       rw [← hdiv]
-      exact Nat.dvd_add (Nat.dvd_mul_of_dvd_left hgk _) hgm
+      exact Nat.dvd_add (dvd_mul_l g k _ hgk) hgm
 
 -- ---------------------------------------------------------------------------
 -- Pocklington's Criterion (1-prime and 2-prime forms)
 -- ---------------------------------------------------------------------------
-private theorem pock_factor_dvd_pred (n q a d u v : Nat)
-    (hn : 2 ≤ n) (hlt : n - 1 < 2 ^ 128)
-    (hq : IsPrime q) (hqd : q ∣ n - 1)
+private theorem pock_factor_dvd_pred (n q a r d u v : Nat)
+    (hn : 2 ≤ n) (hq : IsPrime q) (hqd : q ∣ n - 1)
     (hd : IsPrime d) (hdn : d ∣ n)
-    (hpow : powMod a (n - 1) n = 1)
-    (hbez : u * (powMod a ((n - 1) / q) n - 1) = v * n + 1) :
+    (hpow : a ^ (n - 1) % n = 1)
+    (hr : a ^ ((n - 1) / q) % n = r)
+    (hbez : u * (r - 1) = v * n + 1) :
     q ∣ d - 1 := by
-  have hpow_n : a ^ (n - 1) % n = 1 := by rwa [← powMod_eq_pow_mod a (n - 1) n hlt (by omega)]
   have hpow_d : a ^ (n - 1) % d = 1 := by
     have := mod_mod_of_dvd d n (a ^ (n - 1)) hdn
-    rw [hpow_n, Nat.mod_eq_of_lt (by have := hd.1; omega)] at this
+    rw [hpow, Nat.mod_eq_of_lt (by have := hd.1; omega)] at this
     exact this.symm
   have hnd : ¬ (d ∣ a) := by
     intro hda
     have : d ∣ a ^ (n - 1) := by
       rcases show ∃ k, n - 1 = k + 1 from ⟨n - 2, by omega⟩ with ⟨k, hk⟩
-      rw [hk, Nat.pow_succ]; exact Nat.dvd_mul_of_dvd_right hda _
+      rw [hk, Nat.pow_succ]; exact dvd_mul_r d _ a hda
     have := Nat.mod_eq_zero_of_dvd this
     omega
   have hflt : a ^ (d - 1) % d = 1 := flt_pred d a hd hnd
@@ -550,49 +544,50 @@ private theorem pock_factor_dvd_pred (n q a d u v : Nat)
     · exact h
     · exfalso
       rcases hqd with ⟨t, ht⟩
-      have hgt : g ∣ t := dvd_mul_of_bezout q g t (prime_coprime_of_not_dvd q g hq h) (by rwa [← ht])
+      have hcop_gq : ∃ u' v' : Nat, u' * g = v' * q + 1 ∨ v' * q = u' * g + 1 := by
+        rcases prime_coprime_of_not_dvd q g hq h with ⟨u', v', heq⟩
+        exact ⟨v', u', heq.symm⟩
+      have hgt : g ∣ t := dvd_mul_of_bezout g q t hcop_gq (by rwa [← ht])
       rcases hgt with ⟨s, hs⟩
       have ht_eq : (n - 1) / q = t := by
         rw [ht, Nat.mul_div_cancel_left t (by have := hq.1; omega)]
       have hpt_d : a ^ t % d = 1 := by
         rw [hs]; exact pow_mul_mod_one a g s d hpg hd.1
-      have ht_lt : t < 2 ^ 128 := by
-        have := Nat.div_le_self (n - 1) q; omega
-      have hmod_r : powMod a ((n - 1) / q) n % d = 1 := by
-        rw [ht_eq, powMod_eq_pow_mod a t n ht_lt (by omega), mod_mod_of_dvd d n _ hdn, hpt_d]
-      have hd_r : d ∣ powMod a ((n - 1) / q) n - 1 := mod_eq_one_dvd_pred d _ hmod_r
-      exact not_dvd_of_bezout d (powMod a ((n - 1) / q) n - 1) n u v hd.1 hdn hbez hd_r
+      have hmod_r : r % d = 1 := by
+        rw [← hr, ht_eq, mod_mod_of_dvd d n _ hdn, hpt_d]
+      have hd_r : d ∣ r - 1 := mod_eq_one_dvd_pred d r hmod_r
+      exact not_dvd_of_bezout d (r - 1) n u v hd.1 hdn hbez hd_r
   exact Nat.dvd_trans hqg hgd
 
-theorem pillar_v_pock_pocklington_one (n q a u v : Nat)
-    (hn : 2 ≤ n) (hlt : n - 1 < 2 ^ 128) (hsq : n < q * q)
+theorem pillar_v_pock_pocklington_one (n q a r u v : Nat)
+    (hn : 2 ≤ n) (hsq : n < q * q)
     (hq : IsPrime q) (hqd : q ∣ n - 1)
-    (hpow : powMod a (n - 1) n = 1)
-    (hbez : u * (powMod a ((n - 1) / q) n - 1) = v * n + 1) :
+    (hpow : a ^ (n - 1) % n = 1)
+    (hr : a ^ ((n - 1) / q) % n = r)
+    (hbez : u * (r - 1) = v * n + 1) :
     IsPrime n := by
   rcases prime_or_small_prime_factor n hn with hp | ⟨d, hd, hdn, hdsq⟩
   · exact hp
   · exfalso
-    have hq_dvd : q ∣ d - 1 := pock_factor_dvd_pred n q a d u v hn hlt hq hqd hd hdn hpow hbez
+    have hq_dvd : q ∣ d - 1 := pock_factor_dvd_pred n q a r d u v hn hq hqd hd hdn hpow hr hbez
     have hq_le : q ≤ d - 1 := Nat.le_of_dvd (by have := hd.1; omega) hq_dvd
     have hq_lt : q < d := by have := hd.1; omega
     have : q * q < d * d := Nat.mul_lt_mul_of_le_of_lt (by omega) hq_lt (by have := hd.1; omega)
     omega
 
-theorem pillar_v_pock_pocklington_two (n q1 q2 a1 a2 u1 v1 u2 v2 : Nat)
-    (hn : 2 ≤ n) (hlt : n - 1 < 2 ^ 128) (hsq : n < (q1 * q2) * (q1 * q2))
+theorem pillar_v_pock_pocklington_two (n q1 q2 a1 a2 r1 r2 u1 v1 u2 v2 : Nat)
+    (hn : 2 ≤ n) (hsq : n < (q1 * q2) * (q1 * q2))
     (hq1 : IsPrime q1) (hq2 : IsPrime q2) (hne : q1 ≠ q2)
     (hq1d : q1 ∣ n - 1) (hq2d : q2 ∣ n - 1)
-    (hpow1 : powMod a1 (n - 1) n = 1)
-    (hpow2 : powMod a2 (n - 1) n = 1)
-    (hbez1 : u1 * (powMod a1 ((n - 1) / q1) n - 1) = v1 * n + 1)
-    (hbez2 : u2 * (powMod a2 ((n - 1) / q2) n - 1) = v2 * n + 1) :
+    (hpow1 : a1 ^ (n - 1) % n = 1) (hpow2 : a2 ^ (n - 1) % n = 1)
+    (hr1 : a1 ^ ((n - 1) / q1) % n = r1) (hr2 : a2 ^ ((n - 1) / q2) % n = r2)
+    (hbez1 : u1 * (r1 - 1) = v1 * n + 1) (hbez2 : u2 * (r2 - 1) = v2 * n + 1) :
     IsPrime n := by
   rcases prime_or_small_prime_factor n hn with hp | ⟨d, hd, hdn, hdsq⟩
   · exact hp
   · exfalso
-    have h1 := pock_factor_dvd_pred n q1 a1 d u1 v1 hn hlt hq1 hq1d hd hdn hpow1 hbez1
-    have h2 := pock_factor_dvd_pred n q2 a2 d u2 v2 hn hlt hq2 hq2d hd hdn hpow2 hbez2
+    have h1 := pock_factor_dvd_pred n q1 a1 r1 d u1 v1 hn hq1 hq1d hd hdn hpow1 hr1 hbez1
+    have h2 := pock_factor_dvd_pred n q2 a2 r2 d u2 v2 hn hq2 hq2d hd hdn hpow2 hr2 hbez2
     have h12 : q1 * q2 ∣ d - 1 := coprime_primes_dvd_mul q1 q2 (d - 1) hq1 hq2 hne h1 h2
     have hle : q1 * q2 ≤ d - 1 := Nat.le_of_dvd (by have := hd.1; omega) h12
     have hlt_d : q1 * q2 < d := by have := hd.1; omega
@@ -622,42 +617,394 @@ private theorem prime_5399 : IsPrime 5399 :=
     · exact h
     · have := Nat.mul_le_mul (by omega : 77 ≤ d) (by omega : 77 ≤ d); omega)
 
+private theorem pow_q2_full : (2 : Nat) ^ 75526 % 75527 = 1 := by
+  have h0 : (1 : Nat) < 75527 := by decide
+  have hb0 : (2 : Nat) % 75527 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 75526) % 75527 = 2 ^ 75526 % 75527 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 75526 75527 1 (by decide) h0
+  have h1_r : pmStep 16 2 75526 75527 1 = (71355, 1, 39954) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 71355 1 75527 39954 (by decide) h1_lt
+  have h2_r : pmStep 16 71355 1 75527 39954 = (34374, 0, 1) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have hfin : (1 : Nat) % 75527 = (2 : Nat) ^ 75526 % 75527 := by
+    calc (1 : Nat) % 75527 = (1 * 34374 ^ 0) % 75527 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (39954 * 71355 ^ 1) % 75527 := h2_eq
+      _ = (1 * 2 ^ 75526) % 75527 := h1_eq
+      _ = (2 : Nat) ^ 75526 % 75527 := hs0
+  rw [Nat.mod_eq_of_lt h2_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q2_sub : (2 : Nat) ^ 22 % 75527 = 40319 := by
+  have h0 : (1 : Nat) < 75527 := by decide
+  have hb0 : (2 : Nat) % 75527 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 22) % 75527 = 2 ^ 22 % 75527 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 22 75527 1 (by decide) h0
+  have h1_r : pmStep 16 2 22 75527 1 = (48914, 0, 40319) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have hfin : (40319 : Nat) % 75527 = (2 : Nat) ^ 22 % 75527 := by
+    calc (40319 : Nat) % 75527 = (40319 * 48914 ^ 0) % 75527 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1 * 2 ^ 22) % 75527 := h1_eq
+      _ = (2 : Nat) ^ 22 % 75527 := hs0
+  rw [Nat.mod_eq_of_lt h1_lt] at hfin
+  exact hfin.symm
+
 private theorem prime_75527 : IsPrime 75527 :=
-  pillar_v_pock_pocklington_one 75527 3433 2 1227 655
-    (by decide) (by decide) (by decide) prime_3433
-    ⟨22, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one 75527 3433 2 40319 1227 655
+    (by decide) (by decide) prime_3433
+    ⟨22, by decide⟩ pow_q2_full pow_q2_sub (by rfl)
+
+private theorem pow_q3a_full : (2 : Nat) ^ 43223648938 % 43223648939 = 1 := by
+  have h0 : (1 : Nat) < 43223648939 := by decide
+  have hb0 : (2 : Nat) % 43223648939 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 43223648938) % 43223648939 = 2 ^ 43223648938 % 43223648939 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 43223648938 43223648939 1 (by decide) h0
+  have h1_r : pmStep 16 2 43223648938 43223648939 1 = (8486956392, 659540, 5400653908) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 8486956392 659540 43223648939 5400653908 (by decide) h1_lt
+  have h2_r : pmStep 16 8486956392 659540 43223648939 5400653908 = (2881473705, 10, 38998941380) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 2881473705 10 43223648939 38998941380 (by decide) h2_lt
+  have h3_r : pmStep 16 2881473705 10 43223648939 38998941380 = (32100465011, 0, 1) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have hfin : (1 : Nat) % 43223648939 = (2 : Nat) ^ 43223648938 % 43223648939 := by
+    calc (1 : Nat) % 43223648939 = (1 * 32100465011 ^ 0) % 43223648939 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (38998941380 * 2881473705 ^ 10) % 43223648939 := h3_eq
+      _ = (5400653908 * 8486956392 ^ 659540) % 43223648939 := h2_eq
+      _ = (1 * 2 ^ 43223648938) % 43223648939 := h1_eq
+      _ = (2 : Nat) ^ 43223648938 % 43223648939 := hs0
+  rw [Nat.mod_eq_of_lt h3_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q3a_sub : (2 : Nat) ^ 8005862 % 43223648939 = 11805669861 := by
+  have h0 : (1 : Nat) < 43223648939 := by decide
+  have hb0 : (2 : Nat) % 43223648939 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 8005862) % 43223648939 = 2 ^ 8005862 % 43223648939 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 8005862 43223648939 1 (by decide) h0
+  have h1_r : pmStep 16 2 8005862 43223648939 1 = (8486956392, 122, 36736829227) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 8486956392 122 43223648939 36736829227 (by decide) h1_lt
+  have h2_r : pmStep 16 8486956392 122 43223648939 36736829227 = (120076091, 0, 11805669861) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have hfin : (11805669861 : Nat) % 43223648939 = (2 : Nat) ^ 8005862 % 43223648939 := by
+    calc (11805669861 : Nat) % 43223648939 = (11805669861 * 120076091 ^ 0) % 43223648939 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (36736829227 * 8486956392 ^ 122) % 43223648939 := h2_eq
+      _ = (1 * 2 ^ 8005862) % 43223648939 := h1_eq
+      _ = (2 : Nat) ^ 8005862 % 43223648939 := hs0
+  rw [Nat.mod_eq_of_lt h2_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q3b_full : (2 : Nat) ^ 43223648938 % 43223648939 = 1 := by
+  have h0 : (1 : Nat) < 43223648939 := by decide
+  have hb0 : (2 : Nat) % 43223648939 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 43223648938) % 43223648939 = 2 ^ 43223648938 % 43223648939 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 43223648938 43223648939 1 (by decide) h0
+  have h1_r : pmStep 16 2 43223648938 43223648939 1 = (8486956392, 659540, 5400653908) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 8486956392 659540 43223648939 5400653908 (by decide) h1_lt
+  have h2_r : pmStep 16 8486956392 659540 43223648939 5400653908 = (2881473705, 10, 38998941380) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 2881473705 10 43223648939 38998941380 (by decide) h2_lt
+  have h3_r : pmStep 16 2881473705 10 43223648939 38998941380 = (32100465011, 0, 1) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have hfin : (1 : Nat) % 43223648939 = (2 : Nat) ^ 43223648938 % 43223648939 := by
+    calc (1 : Nat) % 43223648939 = (1 * 32100465011 ^ 0) % 43223648939 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (38998941380 * 2881473705 ^ 10) % 43223648939 := h3_eq
+      _ = (5400653908 * 8486956392 ^ 659540) % 43223648939 := h2_eq
+      _ = (1 * 2 ^ 43223648938) % 43223648939 := h1_eq
+      _ = (2 : Nat) ^ 43223648938 % 43223648939 := hs0
+  rw [Nat.mod_eq_of_lt h3_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q3b_sub : (2 : Nat) ^ 572294 % 43223648939 = 16071633261 := by
+  have h0 : (1 : Nat) < 43223648939 := by decide
+  have hb0 : (2 : Nat) % 43223648939 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 572294) % 43223648939 = 2 ^ 572294 % 43223648939 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 572294 43223648939 1 (by decide) h0
+  have h1_r : pmStep 16 2 572294 43223648939 1 = (8486956392, 8, 16654939489) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 8486956392 8 43223648939 16654939489 (by decide) h1_lt
+  have h2_r : pmStep 16 8486956392 8 43223648939 16654939489 = (35112814289, 0, 16071633261) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have hfin : (16071633261 : Nat) % 43223648939 = (2 : Nat) ^ 572294 % 43223648939 := by
+    calc (16071633261 : Nat) % 43223648939 = (16071633261 * 35112814289 ^ 0) % 43223648939 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (16654939489 * 8486956392 ^ 8) % 43223648939 := h2_eq
+      _ = (1 * 2 ^ 572294) % 43223648939 := h1_eq
+      _ = (2 : Nat) ^ 572294 % 43223648939 := hs0
+  rw [Nat.mod_eq_of_lt h2_lt] at hfin
+  exact hfin.symm
 
 private theorem prime_43223648939 : IsPrime 43223648939 :=
-  pillar_v_pock_pocklington_two 43223648939 5399 75527 2 2
+  pillar_v_pock_pocklington_two 43223648939 5399 75527 2 2 11805669861 16071633261
     12408679398 3389181061 2238360953 832278561
-    (by decide) (by decide) (by decide) prime_5399 prime_75527 (by decide)
+    (by decide) (by decide) prime_5399 prime_75527 (by decide)
     ⟨8005862, by decide⟩ ⟨572294, by decide⟩
-    (by rfl) (by rfl) (by rfl) (by rfl)
+    pow_q3a_full pow_q3b_full pow_q3a_sub pow_q3b_sub (by rfl) (by rfl)
+
+private theorem pow_q4_full : (2 : Nat) ^ 2939208127852 % 2939208127853 = 1 := by
+  have h0 : (1 : Nat) < 2939208127853 := by decide
+  have hb0 : (2 : Nat) % 2939208127853 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 2939208127852) % 2939208127853 = 2 ^ 2939208127852 % 2939208127853 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 2939208127852 2939208127853 1 (by decide) h0
+  have h1_r : pmStep 16 2 2939208127852 2939208127853 1 = (981596324501, 44848756, 444737947648) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 981596324501 44848756 2939208127853 444737947648 (by decide) h1_lt
+  have h2_r : pmStep 16 981596324501 44848756 2939208127853 444737947648 = (2758817490820, 684, 1983088109845) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 2758817490820 684 2939208127853 1983088109845 (by decide) h2_lt
+  have h3_r : pmStep 16 2758817490820 684 2939208127853 1983088109845 = (2183293366478, 0, 1) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have hfin : (1 : Nat) % 2939208127853 = (2 : Nat) ^ 2939208127852 % 2939208127853 := by
+    calc (1 : Nat) % 2939208127853 = (1 * 2183293366478 ^ 0) % 2939208127853 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1983088109845 * 2758817490820 ^ 684) % 2939208127853 := h3_eq
+      _ = (444737947648 * 981596324501 ^ 44848756) % 2939208127853 := h2_eq
+      _ = (1 * 2 ^ 2939208127852) % 2939208127853 := h1_eq
+      _ = (2 : Nat) ^ 2939208127852 % 2939208127853 := hs0
+  rw [Nat.mod_eq_of_lt h3_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q4_sub : (2 : Nat) ^ 68 % 2939208127853 = 2392755476886 := by
+  have h0 : (1 : Nat) < 2939208127853 := by decide
+  have hb0 : (2 : Nat) % 2939208127853 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 68) % 2939208127853 = 2 ^ 68 % 2939208127853 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 68 2939208127853 1 (by decide) h0
+  have h1_r : pmStep 16 2 68 2939208127853 1 = (1223553434022, 0, 2392755476886) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have hfin : (2392755476886 : Nat) % 2939208127853 = (2 : Nat) ^ 68 % 2939208127853 := by
+    calc (2392755476886 : Nat) % 2939208127853 = (2392755476886 * 1223553434022 ^ 0) % 2939208127853 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1 * 2 ^ 68) % 2939208127853 := h1_eq
+      _ = (2 : Nat) ^ 68 % 2939208127853 := hs0
+  rw [Nat.mod_eq_of_lt h1_lt] at hfin
+  exact hfin.symm
 
 private theorem prime_2939208127853 : IsPrime 2939208127853 :=
-  pillar_v_pock_pocklington_one 2939208127853 43223648939 2 24402903830 19865956833
-    (by decide) (by decide) (by decide) prime_43223648939
-    ⟨68, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one 2939208127853 43223648939 2 2392755476886 24402903830 19865956833
+    (by decide) (by decide) prime_43223648939
+    ⟨68, by decide⟩ pow_q4_full pow_q4_sub (by rfl)
+
+private theorem pow_q5_full : (2 : Nat) ^ 387975472876596 % 387975472876597 = 1 := by
+  have h0 : (1 : Nat) < 387975472876597 := by decide
+  have hb0 : (2 : Nat) % 387975472876597 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 387975472876596) % 387975472876597 = 2 ^ 387975472876596 % 387975472876597 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 387975472876596 387975472876597 1 (by decide) h0
+  have h1_r : pmStep 16 2 387975472876596 387975472876597 1 = (360418161560668, 5920035902, 84224092549772) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 360418161560668 5920035902 387975472876597 84224092549772 (by decide) h1_lt
+  have h2_r : pmStep 16 360418161560668 5920035902 387975472876597 84224092549772 = (325139338213872, 90332, 174655079088308) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 325139338213872 90332 387975472876597 174655079088308 (by decide) h2_lt
+  have h3_r : pmStep 16 325139338213872 90332 387975472876597 174655079088308 = (325264357447080, 1, 26175211937804) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have ⟨h4_lt, h4_eq⟩ := pmStep_inv 16 325264357447080 1 387975472876597 26175211937804 (by decide) h3_lt
+  have h4_r : pmStep 16 325264357447080 1 387975472876597 26175211937804 = (24315995224026, 0, 1) := by rfl
+  rw [h4_r] at h4_eq h4_lt
+  have hfin : (1 : Nat) % 387975472876597 = (2 : Nat) ^ 387975472876596 % 387975472876597 := by
+    calc (1 : Nat) % 387975472876597 = (1 * 24315995224026 ^ 0) % 387975472876597 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (26175211937804 * 325264357447080 ^ 1) % 387975472876597 := h4_eq
+      _ = (174655079088308 * 325139338213872 ^ 90332) % 387975472876597 := h3_eq
+      _ = (84224092549772 * 360418161560668 ^ 5920035902) % 387975472876597 := h2_eq
+      _ = (1 * 2 ^ 387975472876596) % 387975472876597 := h1_eq
+      _ = (2 : Nat) ^ 387975472876596 % 387975472876597 := hs0
+  rw [Nat.mod_eq_of_lt h4_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q5_sub : (2 : Nat) ^ 132 % 387975472876597 = 245907491684460 := by
+  have h0 : (1 : Nat) < 387975472876597 := by decide
+  have hb0 : (2 : Nat) % 387975472876597 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 132) % 387975472876597 = 2 ^ 132 % 387975472876597 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 132 387975472876597 1 (by decide) h0
+  have h1_r : pmStep 16 2 132 387975472876597 1 = (42445403672842, 0, 245907491684460) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have hfin : (245907491684460 : Nat) % 387975472876597 = (2 : Nat) ^ 132 % 387975472876597 := by
+    calc (245907491684460 : Nat) % 387975472876597 = (245907491684460 * 42445403672842 ^ 0) % 387975472876597 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1 * 2 ^ 132) % 387975472876597 := h1_eq
+      _ = (2 : Nat) ^ 132 % 387975472876597 := hs0
+  rw [Nat.mod_eq_of_lt h1_lt] at hfin
+  exact hfin.symm
 
 private theorem prime_387975472876597 : IsPrime 387975472876597 :=
-  pillar_v_pock_pocklington_one 387975472876597 2939208127853 2 281413469155326 178366121479589
-    (by decide) (by decide) (by decide) prime_2939208127853
-    ⟨132, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one 387975472876597 2939208127853 2 245907491684460 281413469155326 178366121479589
+    (by decide) (by decide) prime_2939208127853
+    ⟨132, by decide⟩ pow_q5_full pow_q5_sub (by rfl)
+
+private theorem pow_q6_full : (2 : Nat) ^ 2132313198929777112 % 2132313198929777113 = 1 := by
+  have h0 : (1 : Nat) < 2132313198929777113 := by decide
+  have hb0 : (2 : Nat) % 2132313198929777113 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 2132313198929777112) % 2132313198929777113 = 2 ^ 2132313198929777112 % 2132313198929777113 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 2132313198929777112 2132313198929777113 1 (by decide) h0
+  have h1_r : pmStep 16 2 2132313198929777112 2132313198929777113 1 = (688530891888685669, 32536517317654, 1322247786032288748) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 688530891888685669 32536517317654 2132313198929777113 1322247786032288748 (by decide) h1_lt
+  have h2_r : pmStep 16 688530891888685669 32536517317654 2132313198929777113 1322247786032288748 = (1972512469606420604, 496467854, 1822934412910386973) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 1972512469606420604 496467854 2132313198929777113 1822934412910386973 (by decide) h2_lt
+  have h3_r : pmStep 16 1972512469606420604 496467854 2132313198929777113 1822934412910386973 = (1574151896040122981, 7575, 386241999556564254) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have ⟨h4_lt, h4_eq⟩ := pmStep_inv 16 1574151896040122981 7575 2132313198929777113 386241999556564254 (by decide) h3_lt
+  have h4_r : pmStep 16 1574151896040122981 7575 2132313198929777113 386241999556564254 = (1112566817947337944, 0, 1) := by rfl
+  rw [h4_r] at h4_eq h4_lt
+  have hfin : (1 : Nat) % 2132313198929777113 = (2 : Nat) ^ 2132313198929777112 % 2132313198929777113 := by
+    calc (1 : Nat) % 2132313198929777113 = (1 * 1112566817947337944 ^ 0) % 2132313198929777113 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (386241999556564254 * 1574151896040122981 ^ 7575) % 2132313198929777113 := h4_eq
+      _ = (1822934412910386973 * 1972512469606420604 ^ 496467854) % 2132313198929777113 := h3_eq
+      _ = (1322247786032288748 * 688530891888685669 ^ 32536517317654) % 2132313198929777113 := h2_eq
+      _ = (1 * 2 ^ 2132313198929777112) % 2132313198929777113 := h1_eq
+      _ = (2 : Nat) ^ 2132313198929777112 % 2132313198929777113 := hs0
+  rw [Nat.mod_eq_of_lt h4_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q6_sub : (2 : Nat) ^ 5496 % 2132313198929777113 = 479365982081186394 := by
+  have h0 : (1 : Nat) < 2132313198929777113 := by decide
+  have hb0 : (2 : Nat) % 2132313198929777113 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 5496) % 2132313198929777113 = 2 ^ 5496 % 2132313198929777113 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 5496 2132313198929777113 1 (by decide) h0
+  have h1_r : pmStep 16 2 5496 2132313198929777113 1 = (1200185557954495269, 0, 479365982081186394) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have hfin : (479365982081186394 : Nat) % 2132313198929777113 = (2 : Nat) ^ 5496 % 2132313198929777113 := by
+    calc (479365982081186394 : Nat) % 2132313198929777113 = (479365982081186394 * 1200185557954495269 ^ 0) % 2132313198929777113 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1 * 2 ^ 5496) % 2132313198929777113 := h1_eq
+      _ = (2 : Nat) ^ 5496 % 2132313198929777113 := hs0
+  rw [Nat.mod_eq_of_lt h1_lt] at hfin
+  exact hfin.symm
 
 private theorem prime_2132313198929777113 : IsPrime 2132313198929777113 :=
-  pillar_v_pock_pocklington_one 2132313198929777113 387975472876597 2 884351002416006035 198811219191628458
-    (by decide) (by decide) (by decide) prime_387975472876597
-    ⟨5496, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one 2132313198929777113 387975472876597 2 479365982081186394 884351002416006035 198811219191628458
+    (by decide) (by decide) prime_387975472876597
+    ⟨5496, by decide⟩ pow_q6_full pow_q6_sub (by rfl)
+
+private theorem pow_q7_full : (2 : Nat) ^ 5212866077423626108151100 % 5212866077423626108151101 = 1 := by
+  have h0 : (1 : Nat) < 5212866077423626108151101 := by decide
+  have hb0 : (2 : Nat) % 5212866077423626108151101 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 5212866077423626108151100) % 5212866077423626108151101 = 2 ^ 5212866077423626108151100 % 5212866077423626108151101 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 5212866077423626108151100 5212866077423626108151101 1 (by decide) h0
+  have h1_r : pmStep 16 2 5212866077423626108151100 5212866077423626108151101 1 = (801660927252657099777704, 79542023886468904238, 3944686887259154120168558) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 801660927252657099777704 79542023886468904238 5212866077423626108151101 3944686887259154120168558 (by decide) h1_lt
+  have h2_r : pmStep 16 801660927252657099777704 79542023886468904238 5212866077423626108151101 3944686887259154120168558 = (2300773933102776059282689, 1213714964087965, 275787323158245872751069) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 2300773933102776059282689 1213714964087965 5212866077423626108151101 275787323158245872751069 (by decide) h2_lt
+  have h3_r : pmStep 16 2300773933102776059282689 1213714964087965 5212866077423626108151101 275787323158245872751069 = (5156559697885165829650063, 18519820619, 1316568203988627580789542) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have ⟨h4_lt, h4_eq⟩ := pmStep_inv 16 5156559697885165829650063 18519820619 5212866077423626108151101 1316568203988627580789542 (by decide) h3_lt
+  have h4_r : pmStep 16 5156559697885165829650063 18519820619 5212866077423626108151101 1316568203988627580789542 = (4628308925594267874391599, 282590, 2774438156851097692291462) := by rfl
+  rw [h4_r] at h4_eq h4_lt
+  have ⟨h5_lt, h5_eq⟩ := pmStep_inv 16 4628308925594267874391599 282590 5212866077423626108151101 2774438156851097692291462 (by decide) h4_lt
+  have h5_r : pmStep 16 4628308925594267874391599 282590 5212866077423626108151101 2774438156851097692291462 = (1494597597421623235601102, 4, 2083657460753835719246236) := by rfl
+  rw [h5_r] at h5_eq h5_lt
+  have ⟨h6_lt, h6_eq⟩ := pmStep_inv 16 1494597597421623235601102 4 5212866077423626108151101 2083657460753835719246236 (by decide) h5_lt
+  have h6_r : pmStep 16 1494597597421623235601102 4 5212866077423626108151101 2083657460753835719246236 = (4782920072620862635641898, 0, 1) := by rfl
+  rw [h6_r] at h6_eq h6_lt
+  have hfin : (1 : Nat) % 5212866077423626108151101 = (2 : Nat) ^ 5212866077423626108151100 % 5212866077423626108151101 := by
+    calc (1 : Nat) % 5212866077423626108151101 = (1 * 4782920072620862635641898 ^ 0) % 5212866077423626108151101 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (2083657460753835719246236 * 1494597597421623235601102 ^ 4) % 5212866077423626108151101 := h6_eq
+      _ = (2774438156851097692291462 * 4628308925594267874391599 ^ 282590) % 5212866077423626108151101 := h5_eq
+      _ = (1316568203988627580789542 * 5156559697885165829650063 ^ 18519820619) % 5212866077423626108151101 := h4_eq
+      _ = (275787323158245872751069 * 2300773933102776059282689 ^ 1213714964087965) % 5212866077423626108151101 := h3_eq
+      _ = (3944686887259154120168558 * 801660927252657099777704 ^ 79542023886468904238) % 5212866077423626108151101 := h2_eq
+      _ = (1 * 2 ^ 5212866077423626108151100) % 5212866077423626108151101 := h1_eq
+      _ = (2 : Nat) ^ 5212866077423626108151100 % 5212866077423626108151101 := hs0
+  rw [Nat.mod_eq_of_lt h6_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_q7_sub : (2 : Nat) ^ 2444700 % 5212866077423626108151101 = 4299173421927702740126828 := by
+  have h0 : (1 : Nat) < 5212866077423626108151101 := by decide
+  have hb0 : (2 : Nat) % 5212866077423626108151101 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 2444700) % 5212866077423626108151101 = 2 ^ 2444700 % 5212866077423626108151101 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 2444700 5212866077423626108151101 1 (by decide) h0
+  have h1_r : pmStep 16 2 2444700 5212866077423626108151101 1 = (801660927252657099777704, 37, 1682125056852581419152862) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 801660927252657099777704 37 5212866077423626108151101 1682125056852581419152862 (by decide) h1_lt
+  have h2_r : pmStep 16 801660927252657099777704 37 5212866077423626108151101 1682125056852581419152862 = (3672316753927052751287165, 0, 4299173421927702740126828) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have hfin : (4299173421927702740126828 : Nat) % 5212866077423626108151101 = (2 : Nat) ^ 2444700 % 5212866077423626108151101 := by
+    calc (4299173421927702740126828 : Nat) % 5212866077423626108151101 = (4299173421927702740126828 * 3672316753927052751287165 ^ 0) % 5212866077423626108151101 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (1682125056852581419152862 * 801660927252657099777704 ^ 37) % 5212866077423626108151101 := h2_eq
+      _ = (1 * 2 ^ 2444700) % 5212866077423626108151101 := h1_eq
+      _ = (2 : Nat) ^ 2444700 % 5212866077423626108151101 := hs0
+  rw [Nat.mod_eq_of_lt h2_lt] at hfin
+  exact hfin.symm
 
 private theorem prime_5212866077423626108151101 : IsPrime 5212866077423626108151101 :=
-  pillar_v_pock_pocklington_one 5212866077423626108151101 2132313198929777113 2 2496881017124349763912310 2059236578707998782274469
-    (by decide) (by decide) (by decide) prime_2132313198929777113
-    ⟨2444700, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one 5212866077423626108151101 2132313198929777113 2 4299173421927702740126828 2496881017124349763912310 2059236578707998782274469
+    (by decide) (by decide) prime_2132313198929777113
+    ⟨2444700, by decide⟩ pow_q7_full pow_q7_sub (by rfl)
+
+private theorem pow_p106_full : (2 : Nat) ^ 81129638414606681695789005143946 % 81129638414606681695789005143947 = 1 := by
+  have h0 : (1 : Nat) < 81129638414606681695789005143947 := by decide
+  have hb0 : (2 : Nat) % 81129638414606681695789005143947 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 81129638414606681695789005143946) % 81129638414606681695789005143947 = 2 ^ 81129638414606681695789005143946 % 81129638414606681695789005143947 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 81129638414606681695789005143946 81129638414606681695789005143947 1 (by decide) h0
+  have h1_r : pmStep 16 2 81129638414606681695789005143946 81129638414606681695789005143947 1 = (47861664096745235197574273381602, 1237940039285380274899124223, 57081282307993515595907499396324) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 47861664096745235197574273381602 1237940039285380274899124223 81129638414606681695789005143947 57081282307993515595907499396324 (by decide) h1_lt
+  have h2_r : pmStep 16 47861664096745235197574273381602 1237940039285380274899124223 81129638414606681695789005143947 57081282307993515595907499396324 = (19820826094557116495053561100767, 18889465931478580854783, 4442743643455816191028741644034) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have ⟨h3_lt, h3_eq⟩ := pmStep_inv 16 19820826094557116495053561100767 18889465931478580854783 81129638414606681695789005143947 4442743643455816191028741644034 (by decide) h2_lt
+  have h3_r : pmStep 16 19820826094557116495053561100767 18889465931478580854783 81129638414606681695789005143947 4442743643455816191028741644034 = (33144307042890767884256060953853, 288230376151711743, 72869833051901286989568725417390) := by rfl
+  rw [h3_r] at h3_eq h3_lt
+  have ⟨h4_lt, h4_eq⟩ := pmStep_inv 16 33144307042890767884256060953853 288230376151711743 81129638414606681695789005143947 72869833051901286989568725417390 (by decide) h3_lt
+  have h4_r : pmStep 16 33144307042890767884256060953853 288230376151711743 81129638414606681695789005143947 72869833051901286989568725417390 = (11882420752598580328500941889929, 4398046511103, 58692010577958038895020587233975) := by rfl
+  rw [h4_r] at h4_eq h4_lt
+  have ⟨h5_lt, h5_eq⟩ := pmStep_inv 16 11882420752598580328500941889929 4398046511103 81129638414606681695789005143947 58692010577958038895020587233975 (by decide) h4_lt
+  have h5_r : pmStep 16 11882420752598580328500941889929 4398046511103 81129638414606681695789005143947 58692010577958038895020587233975 = (71728187456062406002273926542132, 67108863, 67950149395370688855213744404806) := by rfl
+  rw [h5_r] at h5_eq h5_lt
+  have ⟨h6_lt, h6_eq⟩ := pmStep_inv 16 71728187456062406002273926542132 67108863 81129638414606681695789005143947 67950149395370688855213744404806 (by decide) h5_lt
+  have h6_r : pmStep 16 71728187456062406002273926542132 67108863 81129638414606681695789005143947 67950149395370688855213744404806 = (34447379331968837257150007916318, 1023, 55078881012894831435634953370374) := by rfl
+  rw [h6_r] at h6_eq h6_lt
+  have ⟨h7_lt, h7_eq⟩ := pmStep_inv 16 34447379331968837257150007916318 1023 81129638414606681695789005143947 55078881012894831435634953370374 (by decide) h6_lt
+  have h7_r : pmStep 16 34447379331968837257150007916318 1023 81129638414606681695789005143947 55078881012894831435634953370374 = (479232, 0, 1) := by rfl
+  rw [h7_r] at h7_eq h7_lt
+  have hfin : (1 : Nat) % 81129638414606681695789005143947 = (2 : Nat) ^ 81129638414606681695789005143946 % 81129638414606681695789005143947 := by
+    calc (1 : Nat) % 81129638414606681695789005143947 = (1 * 479232 ^ 0) % 81129638414606681695789005143947 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (55078881012894831435634953370374 * 34447379331968837257150007916318 ^ 1023) % 81129638414606681695789005143947 := h7_eq
+      _ = (67950149395370688855213744404806 * 71728187456062406002273926542132 ^ 67108863) % 81129638414606681695789005143947 := h6_eq
+      _ = (58692010577958038895020587233975 * 11882420752598580328500941889929 ^ 4398046511103) % 81129638414606681695789005143947 := h5_eq
+      _ = (72869833051901286989568725417390 * 33144307042890767884256060953853 ^ 288230376151711743) % 81129638414606681695789005143947 := h4_eq
+      _ = (4442743643455816191028741644034 * 19820826094557116495053561100767 ^ 18889465931478580854783) % 81129638414606681695789005143947 := h3_eq
+      _ = (57081282307993515595907499396324 * 47861664096745235197574273381602 ^ 1237940039285380274899124223) % 81129638414606681695789005143947 := h2_eq
+      _ = (1 * 2 ^ 81129638414606681695789005143946) % 81129638414606681695789005143947 := h1_eq
+      _ = (2 : Nat) ^ 81129638414606681695789005143946 % 81129638414606681695789005143947 := hs0
+  rw [Nat.mod_eq_of_lt h7_lt] at hfin
+  exact hfin.symm
+
+private theorem pow_p106_sub : (2 : Nat) ^ 15563346 % 81129638414606681695789005143947 = 18355125535806279544654049708610 := by
+  have h0 : (1 : Nat) < 81129638414606681695789005143947 := by decide
+  have hb0 : (2 : Nat) % 81129638414606681695789005143947 = 2 := by rfl
+  have hs0 : ((1 : Nat) * (2 : Nat) ^ 15563346) % 81129638414606681695789005143947 = 2 ^ 15563346 % 81129638414606681695789005143947 := by
+    rw [Nat.one_mul, ← hb0, pow_mod_base]
+  have ⟨h1_lt, h1_eq⟩ := pmStep_inv 16 2 15563346 81129638414606681695789005143947 1 (by decide) h0
+  have h1_r : pmStep 16 2 15563346 81129638414606681695789005143947 1 = (47861664096745235197574273381602, 237, 7777421323563233663696144107153) := by rfl
+  rw [h1_r] at h1_eq h1_lt
+  have ⟨h2_lt, h2_eq⟩ := pmStep_inv 16 47861664096745235197574273381602 237 81129638414606681695789005143947 7777421323563233663696144107153 (by decide) h1_lt
+  have h2_r : pmStep 16 47861664096745235197574273381602 237 81129638414606681695789005143947 7777421323563233663696144107153 = (6391404481989781594490200720053, 0, 18355125535806279544654049708610) := by rfl
+  rw [h2_r] at h2_eq h2_lt
+  have hfin : (18355125535806279544654049708610 : Nat) % 81129638414606681695789005143947 = (2 : Nat) ^ 15563346 % 81129638414606681695789005143947 := by
+    calc (18355125535806279544654049708610 : Nat) % 81129638414606681695789005143947 = (18355125535806279544654049708610 * 6391404481989781594490200720053 ^ 0) % 81129638414606681695789005143947 := by rw [Nat.pow_zero, Nat.mul_one]
+      _ = (7777421323563233663696144107153 * 47861664096745235197574273381602 ^ 237) % 81129638414606681695789005143947 := h2_eq
+      _ = (1 * 2 ^ 15563346) % 81129638414606681695789005143947 := h1_eq
+      _ = (2 : Nat) ^ 15563346 % 81129638414606681695789005143947 := hs0
+  rw [Nat.mod_eq_of_lt h2_lt] at hfin
+  exact hfin.symm
 
 theorem pillar_v_pock_p106_is_prime : IsPrime p106 :=
-  pillar_v_pock_pocklington_one p106 5212866077423626108151101 2 12799983154631235737790598292391 2895924377954113592905756657394
-    (by decide) (by decide) (by decide) prime_5212866077423626108151101
-    ⟨15563346, by decide⟩ (by rfl) (by rfl)
+  pillar_v_pock_pocklington_one p106 5212866077423626108151101 2 18355125535806279544654049708610 12799983154631235737790598292391 2895924377954113592905756657394
+    (by decide) (by decide) prime_5212866077423626108151101
+    ⟨15563346, by decide⟩ pow_p106_full pow_p106_sub (by rfl)
 
 -- ---------------------------------------------------------------------------
 -- Irreducibility of x^2 + 1 over F_{p_106} (no root & no linear factor)
@@ -673,15 +1020,15 @@ private theorem neg_one_pow_odd (p : Nat) (hp : 2 ≤ p) :
       have : (p - 1) * (p - 1) = p * (p - 2) + 1 := by
         have h1 : (p - 1) * (p - 1) + (p - 1) = (p - 1) * p := by
           calc (p - 1) * (p - 1) + (p - 1) = (p - 1) * ((p - 1) + 1) := by rw [Nat.mul_add, Nat.mul_one]
-          _ = (p - 1) * p := by rw [show (p - 1) + 1 = p by omega]
+            _ = (p - 1) * p := by rw [show (p - 1) + 1 = p by omega]
         have h2 : p * (p - 2) + 2 * p = p * p := by
           calc p * (p - 2) + 2 * p = p * ((p - 2) + 2) := by rw [Nat.mul_add, Nat.mul_comm 2 p]
-          _ = p * p := by rw [show (p - 2) + 2 = p by omega]
+            _ = p * p := by rw [show (p - 2) + 2 = p by omega]
         have h3 : (p - 1) * p + p = p * p := by
           calc (p - 1) * p + p = ((p - 1) + 1) * p := by rw [Nat.add_mul, Nat.one_mul]
-          _ = p * p := by rw [show (p - 1) + 1 = p by omega]
+            _ = p * p := by rw [show (p - 1) + 1 = p by omega]
         omega
-      rw [this, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
+      rw [this, Nat.add_mod, mul_mod_zero_l, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
     have he : 2 * (m + 1) + 1 = (2 * m + 1) + 2 := by omega
     rw [he, Nat.pow_add, Nat.mul_mod, ih, Nat.pow_two, hsq, Nat.mul_one, Nat.mod_eq_of_lt (by omega)]
 
@@ -695,7 +1042,11 @@ theorem pillar_v_pock_x2_plus_1_no_root (x : Nat) (hx : x < p106) :
       rcases hdx with ⟨k, rfl⟩
       cases k with
       | zero => rfl
-      | succ _ => have := Nat.le_mul_of_pos_right p106 (Nat.succ_pos _); omega
+      | succ k' =>
+        have hle : p106 ≤ p106 * (k' + 1) := by
+          calc p106 = p106 * 1 := (Nat.mul_one p106).symm
+            _ ≤ p106 * (k' + 1) := Nat.mul_le_mul_left p106 (Nat.succ_pos k')
+        omega
     subst h0
     have : (0 * 0 + 1) % p106 = 1 := by decide
     omega
@@ -707,11 +1058,10 @@ theorem pillar_v_pock_x2_plus_1_no_root (x : Nat) (hx : x < p106) :
     by_cases hs : (x * x) % p106 + 1 < p106
     · rw [Nat.mod_eq_of_lt hs] at hadd; omega
     · omega
-  let m : Nat := (p106 - 3) / 4
-  have he : p106 - 1 = 2 * (2 * m + 1) := by decide
+  have he : p106 - 1 = 2 * (2 * 20282409603651670423947251285986 + 1) := by rfl
   have hval : x ^ (p106 - 1) % p106 = p106 - 1 := by
-    rw [he, Nat.pow_mul, Nat.pow_two, ← pow_mod_base (x * x) p106 (2 * m + 1), hx2,
-        neg_one_pow_odd p106 hp2 m]
+    rw [he, Nat.pow_mul, Nat.pow_two, ← pow_mod_base (x * x) p106 (2 * 20282409603651670423947251285986 + 1), hx2,
+        neg_one_pow_odd p106 hp2 20282409603651670423947251285986]
   rw [hval] at hflt
   have hp3 : 3 ≤ p106 := by decide
   omega

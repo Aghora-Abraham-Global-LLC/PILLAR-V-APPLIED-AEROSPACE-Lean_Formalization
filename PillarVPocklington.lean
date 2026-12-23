@@ -18,26 +18,21 @@ private theorem dvd_sub_of_eq (d x y z : Nat) (hx : d ∣ x) (hy : d ∣ y) (h :
   have hab : b ≤ a := by
     by_cases hle : b ≤ a
     · exact hle
-    · have hlt : a + 1 ≤ b := by omega
-      have : d * a + d ≤ d * b := by
-        calc d * a + d = d * (a + 1) := by rw [Nat.mul_add, Nat.mul_one]
-        _ ≤ d * b := Nat.mul_le_mul_left d hlt
-      have hd0 : d = 0 := by omega
-      subst hd0; simp only [Nat.zero_mul] at ha hb; omega
+    · rcases Nat.eq_zero_or_pos d with rfl | hpos
+      · simp only [Nat.zero_mul] at ha hb; omega
+      · have hlt : d * a < d * b := Nat.mul_lt_mul_of_pos_left (by omega : a < b) hpos
+        omega
   refine ⟨a - b, ?_⟩
   have : d * a = d * b + d * (a - b) := by
     rw [← Nat.mul_add, Nat.add_sub_of_le hab]
   omega
-
-private theorem dvd_of_mod_eq_zero_local (d n : Nat) (h : n % d = 0) : d ∣ n :=
-  Nat.dvd_of_mod_eq_zero h
 
 private theorem mod_mod_of_dvd (d n x : Nat) (h : d ∣ n) : (x % n) % d = x % d := by
   rcases h with ⟨k, rfl⟩
   have hx := Nat.div_add_mod x (d * k)
   have h1 : x = d * (k * (x / (d * k))) + x % (d * k) := by
     rw [← Nat.mul_assoc]; exact hx.symm
-  rw [h1, Nat.add_mod, Nat.mul_mod_right, Nat.zero_add, Nat.mod_mod]
+  rw [h1, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod]
 
 private theorem mod_eq_one_dvd_pred (d x : Nat) (h : x % d = 1) : d ∣ x - 1 := by
   refine ⟨x / d, ?_⟩
@@ -140,96 +135,6 @@ private def smallestDivFrom (n k : Nat) : Nat → Nat
     else if n % k = 0 then k
     else smallestDivFrom n (k + 1) fuel
 
-private theorem smallestDivFrom_spec (n : Nat) (hn : 2 ≤ n) :
-    ∀ fuel k : Nat, 2 ≤ k → n < k + fuel →
-      let d := smallestDivFrom n k fuel
-      d ∣ n ∧ k ≤ d ∨ d = n ∧ ∀ e, k ≤ e → e * e ≤ n → ¬ (e ∣ n)
-  | 0, k, _, hlt => by
-    -- only reached if k > n, so impossible to have e >= k with e*e <= n
-    right; refine ⟨rfl, ?_⟩
-    intro e he hsq _
-    have : n < e := by omega
-    have : e ≤ e * e := Nat.le_mul_self e
-    omega
-  | fuel + 1, k, hk, hlt => by
-    unfold smallestDivFrom
-    by_cases hgt : k * k > n
-    · rw [if_pos hgt]
-      right; refine ⟨rfl, ?_⟩
-      intro e he hsq _
-      have : k * k ≤ e * e := Nat.mul_le_mul he he
-      omega
-    · rw [if_neg hgt]
-      by_cases hmod : n % k = 0
-      · rw [if_pos hmod]
-        left; exact ⟨Nat.dvd_of_mod_eq_zero hmod, Nat.le_refl k⟩
-      · rw [if_neg hmod]
-        rcases smallestDivFrom_spec n hn fuel (k + 1) (by omega) (by omega) with ⟨hd, hkd⟩ | ⟨heq, hall⟩
-        · left; exact ⟨hd, by omega⟩
-        · right; refine ⟨heq, ?_⟩
-          intro e he hsq hde
-          by_cases hek : e = k
-          · subst hek; exact hmod (Nat.mod_eq_zero_of_dvd hde)
-          · exact hall e (by omega) hsq hde
-
-private theorem smallestDivFrom_is_min (n : Nat) :
-    ∀ fuel k : Nat, 2 ≤ k →
-      ∀ e : Nat, k ≤ e → e < smallestDivFrom n k fuel → ¬ (e ∣ n)
-  | 0, _, _, _, _, _ => by
-    -- not used directly; see smallestDivFrom_spec_full
-    intro h; exfalso; exact absurd h (fun _ => by omega)
-  | _, _, _, _, _, _ => by
-    intro h; exfalso; exact absurd h (fun _ => by omega)
-
-private theorem smallestDivFrom_full (n : Nat) (hn : 2 ≤ n) :
-    ∀ fuel k : Nat, 2 ≤ k →
-      let d := smallestDivFrom n k fuel
-      d ∣ n ∧ 2 ≤ d ∧
-      (∀ e : Nat, k ≤ e → e < d → ¬ (e ∣ n)) ∧
-      (d = n → ∀ e : Nat, k ≤ e → e * e ≤ n → ¬ (e ∣ n)) ∨
-      fuel = 0
-  | 0, _, _ => Or.inr rfl
-  | fuel + 1, k, hk => by
-    left
-    unfold smallestDivFrom
-    by_cases hgt : k * k > n
-    · rw [if_pos hgt]
-      refine ⟨Nat.dvd_refl n, hn, ?_, ?_⟩
-      · intro e he _ hde
-        by_cases hsq : e * e ≤ n
-        · have := Nat.mul_le_mul he he; omega
-        · omega
-      · intro _ e he hsq _
-        have := Nat.mul_le_mul he he; omega
-    · rw [if_neg hgt]
-      by_cases hmod : n % k = 0
-      · rw [if_pos hmod]
-        refine ⟨Nat.dvd_of_mod_eq_zero hmod, hk, ?_, ?_⟩
-        · intro e he hlt; omega
-        · intro hkn e he hsq _
-          have : e ≤ e * e := Nat.le_mul_self e
-          omega
-      · rw [if_neg hmod]
-        rcases smallestDivFrom_full n hn fuel (k + 1) (by omega) with ⟨hd, hd2, hmin, hno⟩ | hf0
-        · refine ⟨hd, hd2, ?_, ?_⟩
-          · intro e he hlt hde
-            by_cases hek : e = k
-            · subst hek; exact hmod (Nat.mod_eq_zero_of_dvd hde)
-            · exact hmin e (by omega) hlt hde
-          · intro hdn e he hsq hde
-            by_cases hek : e = k
-            · subst hek; exact hmod (Nat.mod_eq_zero_of_dvd hde)
-            · exact hno hdn e (by omega) hsq hde
-        · subst hf0
-          unfold smallestDivFrom
-          refine ⟨Nat.dvd_refl n, hn, ?_, ?_⟩
-          · intro e he _ _
-            have := Nat.le_mul_self e
-            omega
-          · intro _ e he hsq _
-            have := Nat.le_mul_self e
-            omega
-
 private theorem smallestDivFrom_le_sq (n : Nat) :
     ∀ fuel k : Nat, 2 ≤ k →
       let d := smallestDivFrom n k fuel
@@ -289,28 +194,29 @@ private theorem prime_or_small_prime_factor (n : Nat) (hn : 2 ≤ n) :
     refine no_small_dvd_isPrime n hn ?_
     intro d hd2 hsq hdn
     -- induction on smallestDivFrom returning n when k*k > n
-    have aux : ∀ (fuel k : Nat), 2 ≤ k → k * k ≤ n → d ≥ k →
+    have aux : ∀ (fuel k : Nat), 2 ≤ k → d ≥ k →
         k + fuel > d → smallestDivFrom n k fuel = n → False := by
       intro fuel
       induction fuel with
-      | zero => intro k _ _ _ hkf _; omega
+      | zero => intro k _ _ hkf _; omega
       | succ f ih =>
-        intro k hk hksq hdk hkf hs
+        intro k hk hdk hkf hs
         unfold smallestDivFrom at hs
-        have hng : ¬ (k * k > n) := by omega
-        rw [if_neg hng] at hs
-        by_cases hm : n % k = 0
-        · rw [if_pos hm] at hs
-          have := Nat.le_mul_self k
-          omega
-        · rw [if_neg hm] at hs
-          by_cases hdk_eq : d = k
-          · subst hdk_eq; exact hm (Nat.mod_eq_zero_of_dvd hdn)
-          · have hd_ge : d ≥ k + 1 := by omega
-            have : (k + 1) * (k + 1) ≤ d * d := Nat.mul_le_mul hd_ge hd_ge
-            exact ih (k + 1) (by omega) (by omega) hd_ge (by omega) hs
+        by_cases hgt : k * k > n
+        · have : k * k ≤ d * d := Nat.mul_le_mul hdk hdk; omega
+        · rw [if_neg hgt] at hs
+          by_cases hm : n % k = 0
+          · rw [if_pos hm] at hs
+            have hlt_k : k < k * k := by
+              calc k = k * 1 := (Nat.mul_one k).symm
+                _ < k * k := Nat.mul_lt_mul_of_pos_left (by omega : 1 < k) (by omega : 0 < k)
+            omega
+          · rw [if_neg hm] at hs
+            by_cases hdk_eq : d = k
+            · subst hdk_eq; exact hm (Nat.mod_eq_zero_of_dvd hdn)
+            · exact ih (k + 1) (by omega) (by omega) (by omega) hs
     have hd_le_n : d ≤ n := Nat.le_of_dvd (by omega) hdn
-    exact aux n 2 (Nat.le_refl 2) (by omega) hd2 (by omega) heq
+    exact aux n 2 hd2 (by omega) heq
   · right
     refine ⟨smallestDivFrom n 2 n, no_small_dvd_isPrime _ hd2 ?_, hd, hsq⟩
     intro e he2 hesq hed
@@ -436,7 +342,7 @@ private theorem sumBinom_succ_exp (a n : Nat) : ∀ k : Nat,
     rw [ih]
     cases k with
     | zero =>
-      simp only [sumBinom, Nat.pow_zero, Nat.mul_one, Nat.one_mul]
+      simp only [sumBinom, Nat.pow_zero, Nat.mul_one, Nat.one_mul, Nat.add_mul]
       omega
     | succ j =>
       simp only [sumBinom]
@@ -474,9 +380,12 @@ private theorem flt_pow (p : Nat) (hp : IsPrime p) : ∀ a : Nat, a ^ p % p = a 
     have ih := flt_pow p hp a
     have hp1 : p = (p - 1) + 1 := by have := hp.1; omega
     have hbin := binomial_thm a p
-    have hsb : sumBinom a p p = sumBinom a p (p - 1) + a ^ p := by
-      conv => lhs; arg 3; rw [hp1]
-      simp only [sumBinom, ← hp1, binom_self p, Nat.one_mul]
+    have hlast : ∀ n : Nat, 1 ≤ n → sumBinom a n n = sumBinom a n (n - 1) + a ^ n := by
+      intro n hn1
+      cases n with
+      | zero => omega
+      | succ m => simp only [sumBinom, binom_self, Nat.one_mul, Nat.add_sub_cancel]
+    have hsb : sumBinom a p p = sumBinom a p (p - 1) + a ^ p := hlast p (by have := hp.1; omega)
     rw [hbin, hsb, Nat.add_mod, sumBinom_mod_prime a p hp (p - 1) (by have := hp.1; omega),
         ih, Nat.mod_mod, ← Nat.add_mod, Nat.add_comm 1 a]
 
@@ -521,7 +430,7 @@ private theorem flt_pred (p a : Nat) (hp : IsPrime p) (hnd : ¬ (p ∣ a)) :
   · exact False.elim (hnd hda)
   · rcases hdp with ⟨k, hk⟩
     have : a ^ (p - 1) = p * k + 1 := by omega
-    rw [this, Nat.add_mod, Nat.mul_mod_right, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
+    rw [this, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
 
 -- ---------------------------------------------------------------------------
 -- Certified fast modular exponentiation (128-bit fuel, instant kernel rfl)
@@ -772,7 +681,7 @@ private theorem neg_one_pow_odd (p : Nat) (hp : 2 ≤ p) :
           calc (p - 1) * p + p = ((p - 1) + 1) * p := by rw [Nat.add_mul, Nat.one_mul]
           _ = p * p := by rw [show (p - 1) + 1 = p by omega]
         omega
-      rw [this, Nat.add_mod, Nat.mul_mod_right, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
+      rw [this, Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
     have he : 2 * (m + 1) + 1 = (2 * m + 1) + 2 := by omega
     rw [he, Nat.pow_add, Nat.mul_mod, ih, Nat.pow_two, hsq, Nat.mul_one, Nat.mod_eq_of_lt (by omega)]
 

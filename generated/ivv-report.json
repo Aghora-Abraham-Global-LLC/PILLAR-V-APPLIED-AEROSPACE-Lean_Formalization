@@ -14,7 +14,7 @@
   "status": "PASS",
   "forbidden_tokens": 0,
   "sha256sums_checked": 14,
-  "manuscript_sha_verified": true,
+  "manuscript_sha_verified": false,
   "theorem_count": 137,
   "axioms_none": 82,
   "axioms_propext": 18,

@@ -24,21 +24,24 @@ private theorem dvd_mul_r (d a b : Nat) (h : d ∣ b) : d ∣ a * b := by
 
 private theorem dvd_sub_of_eq (d x y z : Nat) (hx : d ∣ x) (hy : d ∣ y) (h : x = y + z) :
     d ∣ z := by
-  rcases hx with ⟨a, ha⟩
-  rcases hy with ⟨b, hb⟩
-  have hab : b ≤ a := by
-    by_cases hle : b ≤ a
-    · exact hle
-    · rcases Nat.eq_zero_or_pos d with rfl | hpos
-      · simp only [Nat.zero_mul] at ha hb; omega
+  rcases Nat.eq_zero_or_pos d with rfl | hpos
+  · rcases hx with ⟨_, ha⟩
+    rcases hy with ⟨_, hb⟩
+    simp only [Nat.zero_mul] at ha hb
+    exact ⟨0, by omega⟩
+  · rcases hx with ⟨a, ha⟩
+    rcases hy with ⟨b, hb⟩
+    have hab : b ≤ a := by
+      by_cases hle : b ≤ a
+      · exact hle
       · have hlt : d * a < d * b := Nat.mul_lt_mul_of_pos_left (by omega : a < b) hpos
         rw [ha, hb] at h
         omega
-  refine ⟨a - b, ?_⟩
-  have hsplit : d * a = d * b + d * (a - b) := by
-    rw [← Nat.mul_add, Nat.add_sub_of_le hab]
-  rw [ha, hb, hsplit] at h
-  exact Nat.add_left_cancel h.symm
+    refine ⟨a - b, ?_⟩
+    have hsplit : d * a = d * b + d * (a - b) := by
+      rw [← Nat.mul_add, Nat.add_sub_of_le hab]
+    rw [ha, hb, hsplit] at h
+    exact Nat.add_left_cancel h.symm
 
 private theorem mod_mod_of_dvd (d n x : Nat) (h : d ∣ n) : (x % n) % d = x % d := by
   rcases h with ⟨k, rfl⟩
@@ -1347,6 +1350,7 @@ theorem pillar_v_pock_x2_plus_1_no_root (x : Nat) (hx : x < p106) :
   have hval : x ^ (p106 - 1) % p106 = p106 - 1 := by
     rw [he, Nat.pow_mul, Nat.pow_two, ← pow_mod_base (x * x) p106 (2 * 20282409603651670423947251285986 + 1), hx2,
         neg_one_pow_odd p106 hp2 20282409603651670423947251285986]
+    exact he
   rw [hval] at hflt
   have hp3 : 3 ≤ p106 := by decide
   omega

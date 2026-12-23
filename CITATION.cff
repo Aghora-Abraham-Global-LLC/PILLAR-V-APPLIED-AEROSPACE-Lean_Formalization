@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "Applied Relativistic Aerospace Systems (Pillar V v11.8) — Lean 4.36.0 Archive"
+message: "137/137 KERNEL_ONLY verified (0 warnings, leanchecker-replayed), sealed under SEAL_REG_TMD13_PILLAR_V_APPLIED_AEROSPACE_5C99641F97CB, and linked to live Preprint DOI 10.5281/zenodo.25537794 and Software DOI 10.5281/zenodo.25570927. Lean Zenodo deposit pending."
+type: software
+authors:
+  - family-names: "Ghulam-e-Shah-e-Unmani"
+    given-names: "Arya Arunachala Ananda"
+    orcid: "https://orcid.org/0009-0004-5288-3949"
+    affiliation: "BhutaDamaraSena R&D Labs / Aghora Abraham Global LLC"
+version: "11.8.0"
+date-released: "2026-12-23"
+license: "CC-BY-4.0"
+references:
+  - type: article
+    title: "Applied Relativistic Aerospace Systems: Plasma Communications, Autonomous Navigation, and Verified Numerics (Pillar V Monograph, v11.8-Quad-Final)"
+    authors:
+      - family-names: "Ghulam-e-Shah-e-Unmani"
+        given-names: "Arya Arunachala Ananda"
+        orcid: "https://orcid.org/0009-0004-5288-3949"
+    doi: "10.5281/zenodo.25537794"
+    date-released: "2026-12-22"
+    version: "11.8.0"
+  - type: software
+    title: "Applied Relativistic Aerospace Systems (Pillar V v11.8.0) — Companion Software"
+    authors:
+      - family-names: "Ghulam-e-Shah-e-Unmani"
+        given-names: "Arya Arunachala Ananda"
+        orcid: "https://orcid.org/0009-0004-5288-3949"
+    doi: "10.5281/zenodo.25570927"
+    date-released: "2026-12-23"
+    version: "v11.8.0"

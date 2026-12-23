@@ -1,0 +1,32 @@
+{
+  "sealId": "SEAL_REG_TMD13_PILLAR_V_APPLIED_AEROSPACE_5C99641F97CB",
+  "paperId": "pillar-v-applied-aerospace",
+  "edition": "v11.8-Quad-Final",
+  "preprintDoi": "10.5281/zenodo.25537794",
+  "artifactFileName": "PILLAR-V-APPLIED-AEROSPACE-v11.8-QUAD-FINAL.tex",
+  "artifactSha256": "63703b1635c37d06faa44865ef841c207c6df5cc45cc71a8cfcfde86f9fd7d9e",
+  "token": "tmd13-ivc:2df2779af46efdf18fb157567c1c46c4798820804eb8aaed3df912deac886eb2",
+  "chA_sha256": "57744046c0942bc419c6db37075c21131c98a3c02dc90b8218e1a244dbba9704",
+  "h106": "0x12fb38e1bb575a6612791a28724",
+  "chB_f106": "0x04651b5ac4b7c271086fb667d85",
+  "piDsa106": "0x0989301fbaf547d934bf66529d0",
+  "piKem106": "0x35ff9ae0ce6b2111546c5012f37",
+  "pi106": "0x033043a0e860a00a3ce90d8727b",
+  "witnessW106": "0x000000000000000544d44313357",
+  "manifestSha256": "81395fe7d961bf59a5e4ac7e1f54245ca3e47eedcd6d98c771fa392e8a8b1bc7",
+  "sealDigestSha256": "5c99641f97cb5a6a954a0bd62d2bde98daea1c47ee5135fa1d96674ee72f1fc6",
+  "sealEnvelope": {
+    "artifactSha256": "63703b1635c37d06faa44865ef841c207c6df5cc45cc71a8cfcfde86f9fd7d9e",
+    "authorOrcid": "0009-0004-5288-3949",
+    "directorate": "REGISTRY",
+    "edition": "v11.8-Quad-Final",
+    "manifestSchema": "BDS-TMD13-MANIFEST-V13.2",
+    "manifestSha256": "81395fe7d961bf59a5e4ac7e1f54245ca3e47eedcd6d98c771fa392e8a8b1bc7",
+    "paperId": "pillar-v-applied-aerospace",
+    "payloadSha256": "57744046c0942bc419c6db37075c21131c98a3c02dc90b8218e1a244dbba9704",
+    "preprintDoi": "10.5281/zenodo.25537794",
+    "sealSchema": "BDS-TMD13-REGISTRY-SEAL-V13.5",
+    "title": "Applied Relativistic Aerospace Systems: Plasma Communications, Autonomous Navigation, and Verified Numerics",
+    "token": "tmd13-ivc:2df2779af46efdf18fb157567c1c46c4798820804eb8aaed3df912deac886eb2"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "archive": "PILLAR-V-APPLIED-AEROSPACE-Lean_Formalization",
+  "edition": "v11.8-Quad-Final",
+  "preprint_doi": "10.5281/zenodo.25537794",
+  "preprint_status": "LIVE",
+  "software_doi": "10.5281/zenodo.25570927",
+  "software_status": "LIVE",
+  "lean_doi": null,
+  "tmd13_spec_doi": "10.5281/zenodo.25446698",
+  "registry_seal_id": "SEAL_REG_TMD13_PILLAR_V_APPLIED_AEROSPACE_5C99641F97CB",
+  "registry_seal_digest12": "5C99641F97CB",
+  "registry_seal_sha256": "5c99641f97cb5a6a954a0bd62d2bde98daea1c47ee5135fa1d96674ee72f1fc6",
+  "manuscript_sha256": "63703b1635c37d06faa44865ef841c207c6df5cc45cc71a8cfcfde86f9fd7d9e",
+  "status": "PASS",
+  "forbidden_tokens": 0,
+  "sha256sums_checked": 14,
+  "manuscript_sha_verified": true,
+  "theorem_count": 137,
+  "axioms_none": 82,
+  "axioms_propext": 18,
+  "axioms_propext_quot": 37,
+  "lean_file_sha256": "d458f61e39834567f142a0d89b5f20f1f1b3fc3c7305367362afd202a9d8039f",
+  "dual_anchor": {
+    "external": "SHA256SUMS",
+    "preprint_registry_seal": "pillar-v-v11.8-registry-seal.json"
+  },
+  "audit_exe_stdout": [
+    "AUDIT PASS: 137 theorems in PillarV (KERNEL_ONLY: 82 NONE, 18 propext, 37 propext+Quot.sound; 0 sorry, 0 Classical.choice)."
+  ]
+}

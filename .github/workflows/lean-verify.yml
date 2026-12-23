@@ -1,0 +1,16 @@
+name: Lean 4.36.0 Formal Verification
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan and Lean v4.36.0
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Verify checksums, audit KERNEL_ONLY, replay kernel, and run Python IV&V
+        run: |
+          sha256sum -c SHA256SUMS
+          lake build && lake exe pillar_v_audit && lake env leanchecker -v PillarV
+          python3 verify_pillar_v.py

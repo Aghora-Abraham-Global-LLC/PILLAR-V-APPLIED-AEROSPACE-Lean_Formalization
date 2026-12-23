@@ -1,0 +1,11 @@
+name = "PillarV"
+version = "1.0.0"
+defaultTargets = ["PillarV", "pillar_v_audit"]
+
+[[lean_lib]]
+name = "PillarV"
+
+[[lean_exe]]
+name = "pillar_v_audit"
+root = "PillarVAudit"
+supportInterpreter = true

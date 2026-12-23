@@ -50,6 +50,13 @@ def main() -> int:
     clean = re.sub(r"--.*", "", clean)
     forb = FORBIDDEN_RE.findall(clean)
     assert not forb, f"Forbidden tokens in PillarV.lean: {forb}"
+    pock_path = ROOT / "PillarVPocklington.lean"
+    assert pock_path.is_file(), "Missing PillarVPocklington.lean"
+    pock_src = pock_path.read_text(encoding="utf-8")
+    pock_clean = re.sub(r"/-.*?-/", "", pock_src, flags=re.S)
+    pock_clean = re.sub(r"--.*", "", pock_clean)
+    pock_forb = FORBIDDEN_RE.findall(pock_clean)
+    assert not pock_forb, f"Forbidden tokens in PillarVPocklington.lean: {pock_forb}"
 
     assert SEAL_PATH.exists(), f"Missing {SEAL_PATH.name}"
     seal = json.loads(SEAL_PATH.read_text(encoding="utf-8"))

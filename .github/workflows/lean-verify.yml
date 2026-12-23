@@ -12,5 +12,5 @@ jobs:
       - name: Verify checksums, audit KERNEL_ONLY, replay kernel, and run Python IV&V
         run: |
           sha256sum -c SHA256SUMS
-          lake build && lake exe pillar_v_audit && lake env leanchecker -v PillarV
+          lake build && lake exe pillar_v_audit && lake env leanchecker -v PillarV && lake env leanchecker -v PillarVPocklington
           python3 verify_pillar_v.py

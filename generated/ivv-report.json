@@ -13,7 +13,7 @@
   "manuscript_sha256": "63703b1635c37d06faa44865ef841c207c6df5cc45cc71a8cfcfde86f9fd7d9e",
   "status": "PASS",
   "forbidden_tokens": 0,
-  "sha256sums_checked": 14,
+  "sha256sums_checked": 15,
   "manuscript_sha_verified": false,
   "theorem_count": 137,
   "axioms_none": 82,
